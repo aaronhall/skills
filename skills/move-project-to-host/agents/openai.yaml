@@ -1,0 +1,5 @@
+interface:
+  display_name: "Move Project to Host"
+  short_description: "Move a project to another machine via GitHub"
+policy:
+  allow_implicit_invocation: false
