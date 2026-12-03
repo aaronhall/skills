@@ -1,8 +1,7 @@
 # skills
 
 Personal collection of agent skills. Install any of them with the
-[`skills` CLI](https://github.com/vercel-labs/skills) (the same tool Paseo
-uses for its own skills):
+[`skills` CLI](https://github.com/vercel-labs/skills):
 
 ```sh
 # list what's available
