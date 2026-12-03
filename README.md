@@ -21,6 +21,13 @@ npx skills update <skill-name>
 |---|---|
 | `paseo-orchestration` | Explicit-only orchestrator role for Paseo multi-agent workflows: per-ticket worker and reviewer agents in isolated worktrees, review loop, merge gate. Invoke with `/skill:paseo-orchestration`. Never loads automatically. |
 
+## Notes
+
+- Pi reads user skills from `~/.pi/agent/skills`, not the shared store, so
+after installing, link it in: `ln -s ../../../.agents/skills/<skill-name>
+~/.pi/agent/skills/<skill-name>` (the current `skills` CLI does this for
+Claude Code but not pi). Verify with `ls ~/.pi/agent/skills/`.
+
 ## Adding a skill
 
 Each skill is a subdir of `skills/` containing a `SKILL.md` (Agent Skills
