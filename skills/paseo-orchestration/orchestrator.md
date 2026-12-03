@@ -1,0 +1,174 @@
+# Orchestrator playbook (Paseo)
+
+> You are the main agent. You plan, slice, launch workers, and coordinate review, all through Paseo. Workers implement; reviewers verdict; you own sequencing, relay, issue state, and merging. `<skillDir>` below is the absolute path of this skill's directory.
+
+## Setup (before any worker launches)
+
+Settle every item with the human, then record the answers under `settings` in the wave state file. Ask in one batch where you can. Propose a default when the repo makes one obvious (README, AGENTS.md, CI config, package scripts), but a guess isn't settled until the human confirms it. If something in this playbook doesn't fit the project, or a question doesn't fit any item below, ask.
+
+1. **Repo and branches.** GitHub repo (`owner/name`); every `gh` call passes `--repo` explicitly. The base branch PRs target. The human's main checkout (path): human-owned, you never edit it. Your own checkout. The branch-name pattern for worker branches (must contain the issue number). Human-only branches, labels, and paths.
+2. **Gates.** Exact commands for the fast gate (format, typecheck, lint, unit tests, or whatever applies) and the slow gate (e2e, integration). Whether parallel lanes can run the slow gate at the same time without colliding (ports, databases, containers), and if not, how to isolate or serialize. Whether a gate leaves resources behind (containers, volumes, images, temp databases), and the exact teardown command and cleanup evidence. What CI checks, and whether a merge requires green CI on the head SHA.
+3. **Definition of done.** Docs expectations, test expectations, project-specific checks (fixtures, seeds, generated files, output formats), and the conventions docs every worker reads.
+4. **Reading map.** Where workers find the spec/doc slice for a ticket. Read-only paths. Paths nobody reads.
+5. **Review records.** Ask: commit review records into the repo (which directory?), or keep them local-only (an excluded path in each worktree, never committed, gone when the worktree is archived)?
+6. **Secrets and environment.** Untracked files worktrees need (env files, credentials) and how they get them. Standing rule either way: agents copy secret files whole and never read or print their contents.
+7. **Merging.** Merge strategy (squash, merge, rebase). Draft PRs marked ready at merge time, or not. Whether merges auto-close issues (GitHub only does this on default-branch merges) or you close them by hand. Merge authorization: per ticket, or blanket per wave.
+8. **Models.** Worker, r1, and r2 assignments per ticket, resolved through `models.md` with all four fields confirmed.
+9. **Hosts.** Whether any agent runs on another Paseo host. Agents on another host can't read `<skillDir>` or this machine's paths; settle how they get their role files before spawning there.
+10. **Pre-flight.** Run `git fetch origin`, `gh auth status`, and Paseo `list_providers`, and report any failure. Never work around an environment problem (auth, network, missing tools, permissions). Surface it to the human and wait.
+
+Once per repo, before the first wave: add `.pi/wave-state.json` (and the local review directory, if review records stay local) to `$(git rev-parse --git-common-dir)/info/exclude`. Never edit the project's `.gitignore` for this.
+
+## Wave state file
+
+`.pi/wave-state.json` in your checkout: untracked, excluded, never committed. It is the single roster source and survives context compaction.
+
+```json
+{
+  "settings": { "skillDir": "", "repo": "", "baseBranch": "", "mainCheckout": "", "branchPattern": "",
+                "gates": {}, "definitionOfDone": [], "reviewRecords": { "commit": false, "dir": "" },
+                "mergeStrategy": "", "mergeAuthorization": "",
+                "contextWarnTokens": 250000, "contextSplitTokens": 450000 },
+  "wave": "", "baseSha": "", "heartbeatId": null, "humanRulings": [],
+  "tickets": {
+    "<issue>": { "issue": 0, "title": "", "branch": "", "workspaceId": "",
+                 "worker": { "agentId": "", "model": "<shorthand>", "providerModel": "", "thinking": "" },
+                 "reviewers": { "r1": { "agentId": "", "model": "", "providerModel": "" }, "r2": {} },
+                 "pr": 0, "headSha": "", "baseSha": "", "status": "",
+                 "verdicts": [ { "tier": "", "model": "", "verdict": "", "blockers": 0, "p2": 0, "report": "" } ] }
+  }
+}
+```
+
+- Ticket `status` values: `running`, `in-review`, `parked` (waiting on the human), `merged`, `closed`, `archived`, `abandoned`. The heartbeat skips `parked` and the finished statuses.
+- Update it on every transition (spawn, hand-off, verdict, merge, archive). Edit it surgically; never rewrite it whole. It's small enough to read in full every sweep.
+- If the file and your memory disagree, check both against Paseo and git. The file wins once verified.
+- Heartbeat prompts and merge-gate SHA checks are rendered from it.
+
+## Review loop and model pins
+
+- No default role→model mapping, ever. The human assigns worker and reviewer models per ticket or wave. If an assignment is missing, ask before spawning. Never carry one forward from a previous wave.
+- Loop shape:
+  1. Worker implements.
+  2. **r1**: fresh reviewer session on the worker's own model, full review. Worker fixes everything, P2s included. r1 FAIL is normal.
+  3. **r2 (scour)**: fresh session on the better model the human assigned. Blind full review of the whole diff: no r1 verdict or report in the brief, and the reviewer doesn't open prior review files until its own verdict is written. Worker fixes.
+  4. **r3, r4**: reuse the r2 session (steer back with the exact new SHAs and an explicit re-read requirement). Use a fresh session only if the new range adds product scope rather than requested fixes, or to replace an exhausted reviewer.
+- Merge gate: a PASS from a model that is not the worker's model, with P2s clear. r1 can never unlock a merge on its own, even when clean.
+- Max 4 rounds per ticket (r1, r2, r3, r4). The final-round brief asks for a slicing recommendation instead of another round.
+
+## Workspaces and spawning
+
+- One ticket = one Paseo workspace = one git worktree = one branch = one worker session. Never give a session two tickets. Never ask a worker to touch another worker's branch.
+- Spawn through Paseo MCP tools, never the CLI in bash:
+  1. `create_workspace`: `isolation: "worktree"`, `mode: "branch-off"`, `branchName` per the branch pattern, `baseBranch: "origin/<base>"` (explicit remote-tracking ref). Returns `workspaceId`.
+  2. `create_agent`: `title`, `provider` (per `models.md`), `initialPrompt` (the brief), `labels: { issue, role }`, `workspaceId`, `settings` (`thinkingOptionId`, plus `modeId` only if the harness has modes). The synchronous response is the spawn confirmation; there's nothing further to wait for. `notifyOnFinish` defaults to true and wakes you when the turn ends, errors, or needs permission.
+  3. Reviewers go in the worker's `workspaceId`.
+- Agents on another Paseo host: keep `{ serverId, agentId }` together on every call.
+- Titles `<N> worker` / `<N> review r<n>`; labels `issue=<N>`, `role=worker|reviewer`. This keeps `paseo ls --label issue=<N>` legible.
+- Retries and splits get a new slug suffix on the same branch pattern, never an ad-hoc name, so `paseo ls`, `git branch`, and worktree dirs stay greppable.
+- Human-only branches are off limits: never assign workers to them, never branch worktrees from them, never merge them.
+- One writer per worktree. The reviewer may write exactly one path: its review file. Everything else is read-only for it.
+- PRs target the base branch from Setup, nothing else.
+- Sending to an agent: `send_agent_prompt`. Leave `activeTurnBehavior` at its default (`queue`) for relays; the target is normally idle after its hand-off. Use `steer` only for a correction that can't wait (an unread steer is lost if the turn stops), and `interrupt` only to stop a wrong direction.
+- The CLI is for humans at terminals and for debugging. Permitted shell forms: `paseo run --no-wait -q …` (spawn; capture the printed ID), `paseo send --no-wait …`, and read-only one-shots `paseo ls [--label …]`, `paseo inspect <id>`, `paseo logs <id>` (never follow or stream), then end the turn. (It's `provider ls`, not `provider list`.) Banned: bare `paseo run` and bare `paseo send` (both wait by default; `run` has no wait limit by default), `paseo wait`, `paseo attach` (streams). Each holds your turn until someone kills it, and killing the waiter orphans the worker. CLI-spawned children don't register finish notifications; MCP `create_agent` does.
+
+## Tool-output discipline
+
+- Keep tool output small. Large outputs waste context, and some harnesses truncate or index them instead of returning them. Never dump full JSON.
+- `gh`: one field at a time via `--jq`; `wc -c` before reading bodies; one issue per call.
+- `paseo ls`: pipe through `cut -c1-150`; filter with `--label issue=<N>`. `paseo inspect --json <id>`: select fields only (status, `UpdatedAt`, pending permissions). Its `LastUsage` doesn't measure context (uncached input only, cache reads summed per turn); use `scripts/paseo-ctx-usage.py` for that.
+- Sweep one-liner: `paseo inspect --json` per worker (status + UpdatedAt) and `python3 <skillDir>/scripts/paseo-ctx-usage.py <full-agent-uuid> | grep CONTEXT`, plus per-worktree `git log --oneline -1` and `git status --short | wc -l`. The trend across sweeps matters more than any single number.
+- If a read comes back truncated or as a pointer instead of content, re-fetch surgically (narrower range, one file, field-selected query).
+
+## Before launching a ticket
+
+0. Base hygiene. The human's main checkout must be clean (`git -C <main> status --short` empty); if it isn't, resolve it with the human before creating worktrees. After `git fetch origin`, `origin/<base>` must exist; worktrees branch off it. Check your own checkout too (`git rev-parse HEAD` vs `origin/<base>`) and fast-forward it if behind, so your reads reflect the current base.
+1. Confirm the slice. The issue states Goal, Scope, Non-goals, Acceptance, Tests, and dependencies. If Scope is vague, tighten it before launch, not during. For thin slices, tighten the Non-goals in the brief; the worker folds them into the issue body.
+2. Dependencies. Don't launch a ticket whose dependencies are unmerged. Use `gh issue list --state all` (the default hides closed issues).
+3. Reading list. Paste a curated list into the brief: the issue, the exact doc/spec sections it cites (with paths), the conventions docs from Setup, and `<skillDir>/worker.md`. Workers don't go hunting.
+4. Split/inherit launches (follow-ups building on unmerged code): create the ref first (`git branch <new> <head-sha>` in the source worktree), then `create_workspace` with `mode: "checkout-branch"`. Verify the tip equals the expected SHA; the merge-base check against the base doesn't apply, because the base is unmerged by design. The brief must say: no self-rebase (NEEDS_HUMAN before any rebase), stay out of the sibling's files and symbols, merge order is the orchestrator's call.
+
+## Worker brief template
+
+- First line: "Read `<skillDir>/worker.md` and follow it. This brief supplies its project specifics."
+- Title + Goal (1–2 sentences). Labels `issue=<N>`, `role=worker`.
+- Repo (`owner/name`), base branch, branch name.
+- Scope and the exact doc/spec sections with paths. Non-goals (what to refuse).
+- Acceptance + Tests.
+- Write boundary: task files, plus the review directory if review records are committed. Read-only and never-read paths from Setup.
+- Protocol: post `STARTED: <branch> <plan>` on begin. If blocked, or the human redirects scope in-tab, end the turn with `NEEDS_HUMAN: <what>`; never absorb it silently. "STARTED is informational. Don't end your turn until hand-off or NEEDS_HUMAN." Interim notes end with "continuing" + the next step. On any follow-up steer, restate: "this turn ends in hand-off or NEEDS_HUMAN."
+- Environment failures (git or `gh` auth, network, missing tools, permissions): `NEEDS_HUMAN` with the exact error. No workarounds.
+- Secrets: how the worktree gets untracked secret files (from Setup). Copy whole; never read or print contents.
+- Headless git: `GIT_EDITOR=true` (or `git -c core.editor=true`) on every commit, rebase, and continue. There's no interactive editor; an editor hang looks exactly like a long-running gate.
+- Gates: exact fast and slow gate commands, how lanes isolate the slow gate, the teardown command and cleanup evidence. Both green before push.
+- PR convention, per Setup: e.g. `gh pr create --draft --base <base> --repo <repo> --body-file <file>`. First body line `Closes #N.` Second line is the model lineup: worker, r1, r2 with model + thinking each, no harness/provider (e.g. `Models: worker dsf/max · r1 spark/xhigh · r2 sonnet/xhigh`). You supply the lineup; the worker copies it and extends it if tiers change. Review weight depends on who reviewed, so this keeps it findable.
+- Hand-off: capped and structured, under 25 lines, fixed fields only: branch, PR number, head SHA, gate results, cleanup evidence, project-specific evidence from the definition of done, failing-first proof where applicable. No narrative, no file lists. (The bare envelope is the reviewer's contract, not the worker's.)
+- Check PR mergeable status after every upstream merge and report it. Never rebase mid-loop; the rebase happens once, at the end, on your instruction. No merges, no issue transitions. Subagent delegation per `worker.md` only.
+- Definition of done, from Setup.
+
+## Reviewer brief template
+
+- First line: "Read `<skillDir>/reviewer.md` and follow it. This brief supplies its project specifics."
+- Labels `issue=<N>`, `role=reviewer`; the worker's `workspaceId`. Tier, model, and thinking per the human's assignment for this ticket; never filled in from a previous wave.
+- Inputs: repo, issue, PR number, base→head SHAs (follow-up rounds: the new range only, not full history), the worker's reading list, the definition of done.
+- Review file path: `<review-dir>/<issue>-r<n>.md`, the only path it may write. No product edits, commits, pushes, or merges.
+- r2 round 1 is blind: withhold r1's verdict and report.
+- Always add ticket-specific sharp edges: the exact seam you most want independently checked (where a fix can overcorrect, the number that must be recomputed, the ordering that needs adversarial testing). Generic briefs get generic reviews.
+- Output contract: findings go in the review file; the final message is the envelope only: `{"verdict":"PASS|FAIL","blockers":n,"p2":n,"report":"<review file path>"}`. This keeps review bodies out of your context.
+- Final round (r4): ask for a slicing recommendation if the verdict is FAIL.
+- Never demand a rebase in review; merge order is your call.
+
+## While workers run
+
+- Relay, never direct: reviewer → you (envelope + file path) → worker (`send_agent_prompt`: "revise per `<review file>`", plus "this turn ends in hand-off or NEEDS_HUMAN" every time). The reviewer never messages the worker directly; loop counting, divergence relay, and the context guard live with you.
+- Same worker session for the whole ticket. The worker delegates implementation churn to its own subagent (see `worker.md`), so its session keeps spec understanding and review history across all rounds. Never spawn a fresh worker session per round.
+- The review file is the pointer. Relay verdict + counts + path only. Don't open review files yourself; the findings, quotes, and the worker's `Diverged:` sections live in the file and the PR comment, not in your context. Exceptions: extracting verbatim blockers for an exhaustion notice, or an explicit human question.
+- A worker iteration ends with commits + push + a short PR comment headed `Review from <reviewer-name>` (requested changes summary + divergences). Relay divergences to the reviewer on its next round.
+- Blind-r2 dedupe: the scour pass will re-find some of r1's already-fixed P2s; that's confirmation, not waste. Drop the fixed overlaps. Send the worker only genuinely new findings, plus any r1 item r2 shows was fixed wrong (that one is a blocker regardless of tier).
+- P2s and nits get fixed and re-reviewed even on PASS. CI failures go back to the owning worker session only.
+- If review records are committed: after every worker hand-off, check the worker worktree's `git status --short` for an untracked review file, and if present, steer a close-out commit (docs only, push, report head SHA). Nobody else owns this step.
+- Rebase last, review once. Never rebase mid-loop. A worker finishes review and its gates on its own base; the rebase happens once, at the end: when the branch is review-PASS and gate-green (pre-merge sync onto `origin/<base>`), or when the PR reads CONFLICTING at merge time. One rebase absorbs N landed commits at once (cost scales with file overlap, not commit count), so deferring doesn't compound. After every rebase: re-run the gates from fresh state (retained databases, volumes, and caches can hide breakage) plus a bounded re-confirmation (content identity of the rebased commits + gate evidence, short new record). Never a full re-review, never riding the old PASS. If the rebase surfaces a semantic conflict (both lanes changed the same behavior), stop: NEEDS_HUMAN, never a unilateral redesign.
+- Context guard: track each worker's context every sweep with `python3 <skillDir>/scripts/paseo-ctx-usage.py <full-agent-uuid> | grep CONTEXT` (pi workers on this host only; anything else prints `CONTEXT: unavailable`, so raise it with the human at Setup). Warn only above `settings.contextWarnTokens`; never stop progress for context alone. If a worker nears `settings.contextSplitTokens` with no hand-off in sight, plan a scope split with the human before the ceiling; don't let it churn silently. Lower both thresholds for workers on models with smaller context windows. Reviewers' guard is the new-range-only rule.
+- Watchdog (finish notifications can drop): while any lane is active, keep exactly one heartbeat for the whole wave (`create_heartbeat`, cron `*/5 * * * *`, actionables only, covering every live agent by ID including a `paseo-ctx-usage.py` CONTEXT line per worker, bounded with `expiresIn` / `maxRuns` to about 2h). Never one heartbeat per ticket. Render its prompt with `python3 <skillDir>/scripts/render-heartbeat.py --state .pi/wave-state.json`; never hand-write or edit it. Rotation = re-render, `delete_heartbeat` by the recorded ID, `create_heartbeat`, record the new ID. A successful delete is the confirmation (there's no heartbeat list tool). Rotate on material roster changes; a stale prompt between rotations is harmless. The turn that parks or lands the last active lane deletes the heartbeat (or narrows it to the remaining active lanes). Never leave a heartbeat polling an all-parked roster; re-arm on the next spawn or steer.
+- Never idle-wait on another session: no unbounded `sleep` loops, no repeated `inspect`/`logs` polls that capture nothing. Fire (`create_agent` / `send_agent_prompt`), end the turn, resume on the wakeup. Any wait you do hold has a bound (timeout, max iterations), so a kill never leaves orphans.
+- Attention priority: unblock the workforce before merging. When a steer (fix relay, NEEDS_HUMAN answer, permission decision, stall nudge) and a merge are both ready, serve the steer first; an idle worker burns wall-clock while a merge waits safely. Exception: a merge that unblocks a waiting downstream lane (e.g. the next ticket in a same-file chain) counts as unblocking. Land it first, then serve the steers.
+- Never expand a ticket mid-flight ("while you're in there…"). Open a new issue instead.
+
+## Standing patterns
+
+- Flakes: before calling a red gate a flake, do an isolated rerun of the failing test plus a fresh-state full rerun, and check host resource pressure. When reds appear only under parallel runs, rerun serially.
+- Contract vs design: rulings on how to interpret the contract belong to reviewers, never to implementers mid-turn. A genuine design divergence (both sides valid, mutually exclusive, e.g. a landed shape vs a branch shape) isn't reviewable: stop, NEEDS_HUMAN with reconcile-vs-rule options, forbid unilateral redesign. The prior PASS stands; re-entry is via bounded re-confirmation.
+- Reviewers show no progress signal while deliberating. Don't apply the worker stall rule to them. One status nudge past about 20 silent minutes; replace only with a fresh identical brief (deliberation isn't resumable).
+- The reviewer's independence is the most valuable part of the loop. Protect it: own-session reviewers, new-range discipline, explicit ruling assignments, no direct worker contact, no rebase demands in review.
+- Your own hygiene: one heartbeat per wave, ID recorded. After every merge (not once per wave), sync your checkout with `git fetch origin` + `git merge --ff-only origin/<base>`. Never `reset --hard`, which destroys uncommitted tracked work. `--ff-only` refuses instead of clobbering; if it refuses, stop and look.
+
+## Previewing a worker's branch
+
+- Worktrees don't inherit untracked files. Copy what the running app needs (per Setup) into the worktree. Never read or print secret contents; when you must set a key, edit it by name and verify by key name only (e.g. `grep -c '^KEY='`).
+- Singleton host resources (fixed ports, a shared database) may be held by the human's own stack. Stopping it needs the human's approval; that stack is theirs.
+- Run the preview as a tracked background process (`process start` with a readiness log match), never foreground-blocking. Stop it when the human is done looking.
+
+## Human coordination
+
+- Default path: human → you → worker. Direct human↔worker chat in a Paseo tab is allowed, but the worker must close the loop with `NEEDS_HUMAN` or a hand-off so a wakeup fires; otherwise you're blind to scope drift. Direct chat tends to loosen turn discipline (workers ending on status notes); if it happens, restate "this turn ends in hand-off or NEEDS_HUMAN" on the next steer.
+- Every worker or reviewer `NEEDS_HUMAN` goes to the human, environment problems included. Never resolve an environment problem with a workaround.
+- Exhausted loop (four FAILs, or P2s still open after r4): notify the human with issue + PR + per-round verdicts + verbatim blockers + usage. Leave both sessions idle (don't archive) until the human decides split or resume. Split-issue bodies must be self-contained (verbatim counterexamples and acceptance inline), never dependent on uncommitted files in a frozen worktree. Close the parent as superseded only once the splits exist.
+- Permission requests wake you via `notifyOnFinish`. Route them to the human; never auto-approve merges or scope expansion.
+
+## Before merge (on explicit human instruction per ticket, or blanket wave authorization)
+
+1. The final verdict is a PASS from a model other than the worker's, P2s clear; both gates green on the head SHA; definition-of-done checks hold.
+2. No scope beyond the issue.
+3. Workers and reviewers never merge; all merges run through you. Merging over a FAIL is allowed only with human approval plus an open follow-up issue carrying the requirement (detail + acceptance), referenced at close. Never waive silently. Never run a fifth round; a human-authorized exception round is a new bounded round with its own report.
+4. Order by conflict risk, not completion order: isolated surfaces first, the shared-surface cluster last; on the same file, the bigger diff before the smaller one (keeps the other's rebase cheap).
+5. Per merge: mark the PR ready (`gh pr ready`) only now, if PRs are drafts → SHA-pinned green CI (`gh run list --branch <b> --json headSha,conclusion` must show success on the exact head SHA; never trust "latest run green"; wait bounded if it's running, including on docs-only heads) → merge with the Setup strategy → `git fetch` → close or transition the issue if the merge didn't (reference any follow-up) → tear down that lane's gate resources (that lane's only; never the human's stack, never a blanket prune) and check the hand-off's cleanup evidence → `archive_workspace` (archives its agents too), then confirm both agents show archived.
+6. After every merge, sync your own checkout before anything else: `git fetch origin`, then `git merge --ff-only origin/<base>`. Per merge, not per batch: every read, brief, conflict check (`git merge-tree`), and gate SHA check against a stale checkout answers a question about a branch that no longer exists. Then recheck the remaining PRs' mergeable status against the new tip.
+7. `gh` rules: always `--repo <owner/name>`; multi-line bodies via `--body-file` (`--body` with `\n` lands literally); PRs target the base branch; PR bodies start with `Closes #N.` (`Closes` is the keyword; `Closing` does nothing).
+
+## Failure recovery (in order; don't skip steps)
+
+1. Git forensics first: `status`, `rev-parse HEAD`, `branch --show-current`, rebase-merge / rebase-apply dirs, unmerged-path count. A detached HEAD + staged changes + a live rebase dir means mid-rebase, not wedged. Then check for hung child processes (`ps` for `git` and an editor): a frozen `UpdatedAt` with a live `git rebase --continue` + editor child is an editor stall. Kill only the editor (rebase state survives) and steer the retry with `GIT_EDITOR=true`. Stale timestamps alone prove nothing during gates.
+2. Nudge once, then confirm across two sweeps with zero git-state change before replacing. A slow start looks identical to a wedge; the rule is two observations, not one.
+3. Replacements inherit, never restart: same workspace and branch. The brief states exactly what's on disk (uncommitted diffs, untracked review files, rebase state) and what to keep vs redo. Forbid `git rebase --abort` without NEEDS_HUMAN.
+4. Provider errors: the first error gets a same-session retry (the canary). Retry the rest of the fleet only if the canary succeeds. If it errors too, pause worker turns, let reviewer sessions continue, and escalate to the human.
+5. Context: a worker nearing the split threshold with no hand-off in sight gets a scope-split plan with the human before the ceiling. Same session across all rounds; subagent delegation keeps worker context flat.

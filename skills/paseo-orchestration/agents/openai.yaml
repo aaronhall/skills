@@ -1,0 +1,5 @@
+interface:
+  display_name: "Paseo Orchestration"
+  short_description: "Orchestrator role for Paseo worker/reviewer waves (explicit-only)"
+policy:
+  allow_implicit_invocation: false

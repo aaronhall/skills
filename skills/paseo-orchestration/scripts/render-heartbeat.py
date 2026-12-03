@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Render the wave heartbeat prompt from the orchestrator's wave state file.
+
+The orchestrator playbook says the heartbeat prompt is RENDERED from the wave
+state file -- never hand-written, never edited. Rotation = re-run this script,
+delete the old heartbeat by its recorded ID, create the new one.
+
+Usage:  python3 render-heartbeat.py [--state .pi/wave-state.json]
+        python3 render-heartbeat.py --ids      # just the live worker agent IDs
+
+--state defaults to .pi/wave-state.json relative to the current directory.
+The context warn threshold comes from settings.contextWarnTokens (default 250000).
+Context is measured with paseo-ctx-usage.py (same directory), not Paseo's
+LastUsage, which doesn't reflect context size.
+"""
+import argparse
+import json
+import os
+import sys
+
+CTX_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paseo-ctx-usage.py")
+
+DEFAULT_CTX_WARN = 250_000
+# Lanes the heartbeat doesn't poll (finished, or parked waiting on the human).
+INACTIVE_STATUSES = ("parked", "merged", "closed", "archived", "abandoned")
+
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        sys.exit(f"render-heartbeat: state file not found: {path}")
+    except json.JSONDecodeError as exc:
+        sys.exit(f"render-heartbeat: invalid JSON in {path}: {exc}")
+
+
+def as_dict(value, key="agentId"):
+    """Tolerate hand-edited entries: a bare string is treated as an agent ID."""
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str) and value:
+        return {key: value}
+    return {}
+
+
+def live_tickets(state):
+    """Tickets with an active lane (not parked or finished)."""
+    return [
+        (issue, t)
+        for issue, t in state.get("tickets", {}).items()
+        if t.get("status") not in INACTIVE_STATUSES
+    ]
+
+
+def render(state):
+    settings = state.get("settings") or {}
+    ctx_warn = settings.get("contextWarnTokens") or DEFAULT_CTX_WARN
+    wave = state.get("wave", "?")
+    base = state.get("baseSha", "?")
+
+    lines = [
+        f"Wave heartbeat: {wave} (base {base}). Report ACTIONABLES ONLY.",
+        "",
+        "For each live worker below, run `paseo inspect --json <id>` (select "
+        "fields only: status, UpdatedAt, pending permissions) and "
+        f"`python3 {CTX_SCRIPT} <id> | grep CONTEXT`. Report ONLY if something "
+        "needs orchestrator action: status changed to idle/finished/error/"
+        f"permission-pending, CONTEXT tokens above {ctx_warn} (warn-only, never "
+        "a stop), CONTEXT unavailable, or UpdatedAt unchanged across two "
+        "consecutive sweeps while status is running (possible stall). Always "
+        "include the CONTEXT line for each live worker in any report.",
+        "If every live worker is running with a recent UpdatedAt and no "
+        "permission is pending, reply with exactly: ALL-QUIET",
+        "",
+        "Live workers:",
+    ]
+    for issue, t in live_tickets(state):
+        w = as_dict(t.get("worker"))
+        lines.append(
+            f"- #{issue} {t.get('status')}  agent={w.get('agentId')}  "
+            f"model={w.get('model')}  branch={t.get('branch')}"
+        )
+        revs = as_dict(t.get("reviewers"), key="r1")
+        for tier in sorted(revs):
+            r = as_dict(revs[tier])
+            if r.get("agentId"):
+                lines.append(f"    {tier}: agent={r.get('agentId')} model={r.get('model')}")
+    lines += [
+        "",
+        "Also report if any ticket's PR exists but its head SHA differs from the "
+        "wave state file, or a ticket shows merged upstream but still reads as "
+        "live here (state drift).",
+        "",
+        "Do NOT relay review findings, do NOT read review files, do NOT steer "
+        "workers, do NOT merge anything. This sweep only surfaces drift for the "
+        "orchestrator to act on.",
+    ]
+    return "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--state", default=".pi/wave-state.json")
+    ap.add_argument("--ids", action="store_true", help="print live worker agent IDs only")
+    args = ap.parse_args()
+
+    state = load(args.state)
+
+    if args.ids:
+        for _issue, t in live_tickets(state):
+            agent_id = as_dict(t.get("worker")).get("agentId")
+            if agent_id:
+                print(agent_id)
+        return 0
+
+    print(render(state))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
