@@ -23,10 +23,11 @@ npx skills update <skill-name>
 
 ## Notes
 
-- Pi reads user skills from `~/.pi/agent/skills`, not the shared store, so
-after installing, link it in: `ln -s ../../../.agents/skills/<skill-name>
-~/.pi/agent/skills/<skill-name>` (the current `skills` CLI does this for
-Claude Code but not pi). Verify with `ls ~/.pi/agent/skills/`.
+- Pi reads the universal store `~/.agents/skills/` natively (as well as
+`~/.pi/agent/skills/`), so `npx skills add` covers Pi with no manual
+symlink step — interactive install lists Pi under Universal. Verify with
+`npx skills ls -g` or `ls ~/.agents/skills/`. Older `~/.pi/agent/skills/`
+symlinks still work but are redundant; safe to remove them.
 
 ## Adding a skill
 
