@@ -103,7 +103,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
 - Gates: exact fast and slow gate commands, how lanes isolate the slow gate, the teardown command and cleanup evidence. Both green before push.
 - PR convention, per Setup: e.g. `gh pr create --draft --base <base> --repo <repo> --body-file <file>`. First body line `Closes #N.` Second line is the model lineup: worker, r1, r2 with model + thinking each, no harness/provider (e.g. `Models: worker dsf/max · r1 spark/xhigh · r2 sonnet/xhigh`). You supply the lineup; the worker copies it and extends it if tiers change. Review weight depends on who reviewed, so this keeps it findable.
 - Hand-off: capped and structured, under 25 lines, fixed fields only: branch, PR number, head SHA, gate results, cleanup evidence, project-specific evidence from the definition of done, failing-first proof where applicable. No narrative, no file lists. (The bare envelope is the reviewer's contract, not the worker's.)
-- Check PR mergeable status after every upstream merge and report it. Never rebase mid-loop; the rebase happens once, at the end, on your instruction. No merges, no issue transitions. Subagent delegation per `worker.md` only.
+- Check PR mergeable status after every upstream merge and report it. Never rebase mid-loop; the rebase happens once, at the end, on your instruction. No merges, no issue transitions. Subagent rules (model, spawn mechanism, limits) come from `worker.md`; put them in the brief only to override the subagent model.
 - Definition of done, from Setup.
 
 ## Reviewer brief template
@@ -121,7 +121,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
 ## While workers run
 
 - Relay, never direct: reviewer → you (envelope + file path) → worker (`send_agent_prompt`: "revise per `<review file>`", plus "this turn ends in hand-off or NEEDS_HUMAN" every time). The reviewer never messages the worker directly; loop counting, divergence relay, and the context guard live with you.
-- Same worker session for the whole ticket. The worker delegates implementation churn to its own subagent (see `worker.md`), so its session keeps spec understanding and review history across all rounds. Never spawn a fresh worker session per round.
+- Same worker session for the whole ticket. The worker delegates implementation churn to its own subagents (see `worker.md`), so its session keeps spec understanding and review history across all rounds. Never spawn a fresh worker session per round.
 - The review file is the pointer. Relay verdict + counts + path only. Don't open review files yourself; the findings, quotes, and the worker's `Diverged:` sections live in the file and the PR comment, not in your context. Exceptions: extracting verbatim blockers for an exhaustion notice, or an explicit human question.
 - A worker iteration ends with commits + push + a short PR comment headed `Review from <reviewer-name>` (requested changes summary + divergences). Relay divergences to the reviewer on its next round.
 - Blind-r2 dedupe: the scour pass will re-find some of r1's already-fixed P2s; that's confirmation, not waste. Drop the fixed overlaps. Send the worker only genuinely new findings, plus any r1 item r2 shows was fixed wrong (that one is a blocker regardless of tier).

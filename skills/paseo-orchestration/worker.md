@@ -28,6 +28,17 @@ If something fails for reasons outside your diff (git or `gh` auth, network, mis
 - Headless git: there's no interactive editor. Prefix every git op that may open one (`commit --amend`, `rebase --continue`, merges) with `GIT_EDITOR=true` (or `git -c core.editor=true`). An editor hang looks exactly like steady progress and stalls the wave.
 - Docs and tests are deliverables. Update docs per the project's conventions, and cover every Acceptance line with tests named after the behavior they pin. A PR with code and no docs or test changes must say why none were needed.
 
+## Subagents
+
+Delegate freely, like tool calls, as many as are useful: implementation chunks, test writing, fetching and summarizing docs, exploring the codebase to answer a question. Keeping that churn in subagents keeps your own context free for the spec and the review history.
+
+- Spawn only through Paseo `create_agent` in your own workspace. No other spawn mechanism (no harness-native subagents, no plugins), and no orchestration on top: no reviewers, heartbeats, or subagents of subagents.
+- Model: `provider: pi/opencode-go/deepseek-v4.1-flash`, `settings.thinkingOptionId: max`, unless the brief names another. Check that the `create_agent` response shows those settings.
+- Wait for results with `notifyOnFinish` (or an equivalent Paseo wait), never a `sleep` loop. Archive each subagent once you've taken its result.
+- Give each one curated context: goal, scope, acceptance, relevant paths, what you learned while scoping. It may explore the project to answer its own questions but stays inside your scope and write boundary.
+- Subagents never commit, push, open PRs, or run the slow gate. Parallel subagents touch files that don't overlap.
+- You review everything they return. You own all gates, the hand-off, and every fix the reviewer asks for (route fixes back down the same way if you like).
+
 ## Hand off (every iteration)
 
 1. Headroom first. Heavy gates (e2e, integration suites) share the machine with other lanes. Check memory and CPU pressure before starting one. If the host is saturated, wait, or end the turn with `NEEDS_HUMAN: resource pressure <figures>, slow gate deferred`. A red run under pressure isn't evidence about your diff; re-run with headroom before believing it.
@@ -37,5 +48,4 @@ If something fails for reasons outside your diff (git or `gh` auth, network, mis
 5. After each review round: push fixes, then leave a short PR comment headed `Review from <reviewer-name>`: a summary of requested changes, plus a `Diverged:` section for anything you deliberately didn't do, with reasons. The review file holds the full record; the comment is the human summary.
 6. Report to the orchestrator: capped structured hand-off, under 25 lines, fixed fields only: branch, PR number, head SHA, gate results (exit codes and pass counts, or remote run URL + conclusion on the same head SHA), cleanup evidence, project-specific evidence the brief asks for, failing-first proof (one line each), Non-goals held, blockers. No narrative, no file lists, no restated plan, no pasted diffs or reviews. Everything else is in the branch.
 7. Never idle-wait on the orchestrator or reviewer: no unbounded `sleep` loops, no polls that capture nothing. The bounded remote-gate poll in step 2 is a gate, not idle waiting. Only a hand-off (step 6) or `NEEDS_HUMAN` closes your loop. If you must end a turn mid-task, end it with `continuing` + the exact next step, never a bare status note. The orchestrator's relay wakes you.
-8. Delegation: you may hand implementation to exactly one subagent per iteration. You scope the work and pass curated context (goal, scope, acceptance, relevant paths, what you learned while scoping); it returns diffs and test evidence. It doesn't commit, push, open PRs, or run the slow gate. It may explore the project to answer its own questions but stays inside your scope. You own all gates, the hand-off, and every fix the reviewer asks for; route fixes back down the same way. If your honest plan needs several concurrent implementers, the ticket wants splitting: `NEEDS_HUMAN` with a split proposal.
-9. Check your PR's mergeable status after every upstream merge and report it. Never rebase unless the orchestrator says so (once, at the end). Never merge, never transition or close the issue.
+8. Check your PR's mergeable status after every upstream merge and report it. Never rebase unless the orchestrator says so (once, at the end). Never merge, never transition or close the issue.
