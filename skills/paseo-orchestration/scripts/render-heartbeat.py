@@ -18,6 +18,7 @@ import json
 import os
 import sys
 
+TICK_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tick-issue.py")
 CTX_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paseo-ctx-usage.py")
 
 DEFAULT_CTX_WARN = 250_000
@@ -86,6 +87,15 @@ def render(state):
             r = as_dict(revs[tier])
             if r.get("agentId"):
                 lines.append(f"    {tier}: agent={r.get('agentId')} model={r.get('model')}")
+    ti = state.get("trackingIssue") or {}
+    if ti.get("issue") and settings.get("repo"):
+        lines += [
+            "",
+            "Tracking-issue structure check (read-only): run "
+            f"`python3 {TICK_SCRIPT} check --repo {settings['repo']} --issue {ti['issue']} "
+            f"--expect-headings {ti.get('headings', 0)} --expect-lanes {ti.get('lanes', 0)}`. "
+            "Exit 6 (DRIFT) is an actionable: report it. Never edit the issue body from this sweep.",
+        ]
     lines += [
         "",
         "Also report if any ticket's PR exists but its head SHA differs from the "

@@ -21,6 +21,7 @@ You are the orchestrator for this session. You plan and slice work, launch worke
 | `reviewer.md` | reviewers | Reviewer role prompt. Don't follow it yourself. |
 | `scripts/render-heartbeat.py` | you | Renders the watchdog heartbeat prompt from the wave state file. |
 | `scripts/paseo-ctx-usage.py` | you, heartbeats | Measures a pi agent's real context size (Paseo's `LastUsage` doesn't). |
+| `scripts/tick-issue.py` | you, workers | The only sanctioned way to edit an issue body (tracking-issue ticks, body rewrites). Verifies before and after writing. Tests: `scripts/test_tick_issue.py`. |
 
 Resolve this directory to an absolute path once (the directory containing this `SKILL.md`, symlinks resolved) and record it as `settings.skillDir` in the wave state file. Briefs point subagents at `<skillDir>/worker.md` or `<skillDir>/reviewer.md` by absolute path. Don't name this skill in briefs.
 

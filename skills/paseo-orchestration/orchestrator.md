@@ -30,6 +30,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
                 "mergeStrategy": "", "mergeAuthorization": "",
                 "contextWarnTokens": 250000, "contextSplitTokens": 450000 },
   "wave": "", "baseSha": "", "heartbeatId": null, "humanRulings": [],
+  "trackingIssue": { "issue": 0, "headings": 0, "lanes": 0 },
   "tickets": {
     "<issue>": { "issue": 0, "title": "", "branch": "", "workspaceId": "",
                  "package": null, "packageOverrides": {},
@@ -47,6 +48,20 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
 - Update it on every transition (spawn, hand-off, verdict, merge, archive). Edit it surgically; never rewrite it whole. It's small enough to read in full every sweep.
 - If the file and your memory disagree, check both against Paseo and git. The file wins once verified.
 - Heartbeat prompts and merge-gate SHA checks are rendered from it.
+
+## Editing the tracking issue (and any issue body)
+
+Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted everything after the edited lane, twice, and nothing re-read the issue). So:
+
+- **Every issue-body edit goes through `python3 <skillDir>/scripts/tick-issue.py`.** Never write your own Python/sed/jq slice, splice, or reassemble code, and never `gh issue edit --body*` with a body you built yourself.
+- Tick a checkbox inside one lane (sub-box lines repeat across lanes, so always scope with `--anchor`):
+  `python3 <skillDir>/scripts/tick-issue.py tick --repo <owner/name> --issue <T> --anchor '**#9** Plan contract' --old $'  - [x] claimed\n  - [ ] PR open' --new $'  - [x] claimed\n  - [x] PR open'`
+  The anchor must be unique in the body; the replace happens only between the anchor and the next lane or heading; the old text must occur exactly once in that range. Add `--dry-run` to preview. Multi-line text: `$'a\nb'` or `--old-file`/`--new-file`.
+- The helper fetches fresh, checks the result is the original with exactly one old→new replacement (length and line count included), saves `/tmp/issue-<n>-pre-<ts>.md`, writes, re-reads, and restores the saved copy if the stored body differs. Don't re-implement any of that.
+- **Any non-zero exit: stop and report to the human** with the helper's output. Don't retry, don't try a different snippet, don't "fix" the body by hand. Exit 3/4 means the post-write check failed (3: restored, 4: restore failed, saved copy path printed).
+- Tracking-issue **body edits are state ticks only** (checkboxes, status words). Notes, progress, and explanations go in comments (`gh --repo … issue comment`), not the body. (The "no issue comments" rule in `worker.md` is for ticket issues, not the tracking issue.)
+- Whole-body rewrites (a ticket's plan) use `tick-issue.py set --body-file <file>`, same safety net.
+- **Structure check at the start of every wave, after each batch of ticks, and in any sweep that touches the tracking issue:** `python3 <skillDir>/scripts/tick-issue.py check --repo <owner/name> --issue <T> --expect-headings <H> --expect-lanes <L>` (defaults: `### Wave` headings, `**#<n>**` lane lines; override with `--heading-regex` / `--lane-regex` to match the issue's format). Record the expected counts under `trackingIssue` in the wave state file (`{ "issue": 0, "headings": 0, "lanes": 0 }`) when you plan the wave, and update them only when you deliberately add or remove a lane. Exit 6 (drift) means the body was changed behind your back or corrupted: report it to the human immediately, and don't edit the body to "fix" it.
 
 ## Review loop and model pins
 
@@ -79,7 +94,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
 ## Tool-output discipline
 
 - Keep tool output small. Large outputs waste context, and some harnesses truncate or index them instead of returning them. Never dump full JSON.
-- `gh`: one field at a time via `--jq`; `wc -c` before reading bodies; one issue per call.
+- `gh`: one field at a time via `--jq`; `wc -c` before reading bodies; one issue per call. Reads only: every body edit goes through `scripts/tick-issue.py` (see Editing the tracking issue).
 - `paseo ls`: pipe through `cut -c1-150`; filter with `--label issue=<N>`. `paseo inspect --json <id>`: select fields only (status, `UpdatedAt`, pending permissions). Its `LastUsage` doesn't measure context (uncached input only, cache reads summed per turn); use `scripts/paseo-ctx-usage.py` for that.
 - Sweep one-liner: `paseo inspect --json` per worker (status + UpdatedAt) and `python3 <skillDir>/scripts/paseo-ctx-usage.py <full-agent-uuid> | grep CONTEXT`, plus per-worktree `git log --oneline -1` and `git status --short | wc -l`. The trend across sweeps matters more than any single number.
 - If a read comes back truncated or as a pointer instead of content, re-fetch surgically (narrower range, one file, field-selected query).
