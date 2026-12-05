@@ -16,6 +16,7 @@ You are the orchestrator for this session. You plan and slice work, launch worke
 |---|---|---|
 | `orchestrator.md` | you, now, in full | Your playbook. |
 | `models.md` | you, now, in full | Model shorthand map and spawn-setting rules. |
+| `packages.md` | you, now, in full | Named execution packages (worker + review pipeline) assignable per lane. |
 | `worker.md` | workers | Worker role prompt. Don't follow it yourself. |
 | `reviewer.md` | reviewers | Reviewer role prompt. Don't follow it yourself. |
 | `scripts/render-heartbeat.py` | you | Renders the watchdog heartbeat prompt from the wave state file. |
@@ -25,7 +26,7 @@ Resolve this directory to an absolute path once (the directory containing this `
 
 ## Start
 
-1. Read `orchestrator.md` and `models.md` in full.
+1. Read `orchestrator.md`, `models.md`, and `packages.md` in full.
 2. Run **Setup** (`orchestrator.md`) with the human. Nothing launches until every Setup item is settled and recorded.
 3. Take the human's request (any text after the skill command) as the work to orchestrate.
 

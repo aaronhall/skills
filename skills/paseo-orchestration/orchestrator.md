@@ -13,7 +13,7 @@ Settle every item with the human, then record the answers under `settings` in th
 5. **Review records.** Ask: commit review records into the repo (which directory?), or keep them local-only (an excluded path in each worktree, never committed, gone when the worktree is archived)?
 6. **Secrets and environment.** Untracked files worktrees need (env files, credentials) and how they get them. Standing rule either way: agents copy secret files whole and never read or print their contents.
 7. **Merging.** Merge strategy (squash, merge, rebase). Draft PRs marked ready at merge time, or not. Whether merges auto-close issues (GitHub only does this on default-branch merges) or you close them by hand. Merge authorization: per ticket, or blanket per wave.
-8. **Models.** Worker, r1, and r2 assignments per ticket, resolved through `models.md` with all four fields confirmed.
+8. **Models.** Per lane, either an execution package from `packages.md` (plus any per-lane overrides and its open thinking choices) or explicit worker, r1, and r2 assignments for the default loop. Every model resolved through `models.md` with all four fields confirmed.
 9. **Hosts.** Whether any agent runs on another Paseo host. Agents on another host can't read `<skillDir>` or this machine's paths; settle how they get their role files before spawning there.
 10. **Pre-flight.** Run `git fetch origin`, `gh auth status`, and Paseo `list_providers`, and report any failure. Never work around an environment problem (auth, network, missing tools, permissions). Surface it to the human and wait.
 
@@ -32,14 +32,17 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
   "wave": "", "baseSha": "", "heartbeatId": null, "humanRulings": [],
   "tickets": {
     "<issue>": { "issue": 0, "title": "", "branch": "", "workspaceId": "",
+                 "package": null, "packageOverrides": {},
                  "worker": { "agentId": "", "model": "<shorthand>", "providerModel": "", "thinking": "" },
                  "reviewers": { "r1": { "agentId": "", "model": "", "providerModel": "" }, "r2": {} },
                  "pr": 0, "headSha": "", "baseSha": "", "status": "",
-                 "verdicts": [ { "tier": "", "model": "", "verdict": "", "blockers": 0, "p2": 0, "report": "" } ] }
+                 "verdicts": [ { "tier": "", "stage": null, "disposition": "", "model": "", "verdict": "",
+                                "blockers": 0, "p2": 0, "contested": 0, "report": "" } ] }
   }
 }
 ```
 
+- `package` is the package name, or `null` for the default loop. Package lanes key `reviewers` by round (`r1`, `r2`, …) and record each verdict's `stage` and `disposition`.
 - Ticket `status` values: `running`, `in-review`, `parked` (waiting on the human), `merged`, `closed`, `archived`, `abandoned`. The heartbeat skips `parked` and the finished statuses.
 - Update it on every transition (spawn, hand-off, verdict, merge, archive). Edit it surgically; never rewrite it whole. It's small enough to read in full every sweep.
 - If the file and your memory disagree, check both against Paseo and git. The file wins once verified.
@@ -47,6 +50,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
 
 ## Review loop and model pins
 
+- Lanes assigned an execution package follow `packages.md` (stages, caps, dispositions, merge gate) instead of the loop shape and round cap below. Everything else in this playbook applies to them unchanged.
 - No default role→model mapping, ever. The human assigns worker and reviewer models per ticket or wave. If an assignment is missing, ask before spawning. Never carry one forward from a previous wave.
 - Loop shape:
   1. Worker implements.
@@ -54,7 +58,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
   3. **r2 (scour)**: fresh session on the better model the human assigned. Blind full review of the whole diff: no r1 verdict or report in the brief, and the reviewer doesn't open prior review files until its own verdict is written. Worker fixes.
   4. **r3, r4**: reuse the r2 session (steer back with the exact new SHAs and an explicit re-read requirement). Use a fresh session only if the new range adds product scope rather than requested fixes, or to replace an exhausted reviewer.
 - Merge gate: a PASS from a model that is not the worker's model, with P2s clear. r1 can never unlock a merge on its own, even when clean.
-- Max 4 rounds per ticket (r1, r2, r3, r4). The final-round brief asks for a slicing recommendation instead of another round.
+- Max 4 rounds per ticket (r1, r2, r3, r4) in the default loop; packages set their own caps. The final-round brief asks for a slicing recommendation instead of another round.
 
 ## Workspaces and spawning
 
@@ -101,7 +105,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
 - Secrets: how the worktree gets untracked secret files (from Setup). Copy whole; never read or print contents.
 - Headless git: `GIT_EDITOR=true` (or `git -c core.editor=true`) on every commit, rebase, and continue. There's no interactive editor; an editor hang looks exactly like a long-running gate.
 - Gates: exact fast and slow gate commands, how lanes isolate the slow gate, the teardown command and cleanup evidence. Both green before push.
-- PR convention, per Setup: e.g. `gh pr create --draft --base <base> --repo <repo> --body-file <file>`. First body line `Closes #N.` Second line is the model lineup: worker, r1, r2 with model + thinking each, no harness/provider (e.g. `Models: worker dsf/max · r1 spark/xhigh · r2 sonnet/xhigh`). You supply the lineup; the worker copies it and extends it if tiers change. Review weight depends on who reviewed, so this keeps it findable.
+- PR convention, per Setup: e.g. `gh pr create --draft --base <base> --repo <repo> --body-file <file>`. First body line `Closes #N.` Second line is the model lineup: worker, r1, r2 with model + thinking each, no harness/provider (e.g. `Models: worker dsf/max · r1 spark/xhigh · r2 sonnet/xhigh`). Package lanes lead with the package name and give round ranges per stage (e.g. `Package B: worker sonnet/xhigh · r1 dsf/max · r2+ opus/xhigh`). You supply the lineup; the worker copies it and extends it if tiers change. Review weight depends on who reviewed, so this keeps it findable.
 - Hand-off: capped and structured, under 25 lines, fixed fields only: branch, PR number, head SHA, gate results, cleanup evidence, project-specific evidence from the definition of done, failing-first proof where applicable. No narrative, no file lists. (The bare envelope is the reviewer's contract, not the worker's.)
 - Check PR mergeable status after every upstream merge and report it. Never rebase mid-loop; the rebase happens once, at the end, on your instruction. No merges, no issue transitions. Subagent rules (model, spawn mechanism, limits) come from `worker.md`; put them in the brief only to override the subagent model.
 - Definition of done, from Setup.
@@ -113,14 +117,15 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
 - Inputs: repo, issue, PR number, base→head SHAs (follow-up rounds: the new range only, not full history), the worker's reading list, the definition of done.
 - Review file path: `<review-dir>/<issue>-r<n>.md`, the only path it may write. No product edits, commits, pushes, or merges.
 - r2 round 1 is blind: withhold r1's verdict and report.
+- Package lanes: the round number, stage, disposition, whether this round opens the stage (whole diff, blind scour, earlier stages' verdicts and reports withheld), and the ticket's round cap. Discretion stages: the `Contested` section and the `contested` envelope field per `packages.md`.
 - Always add ticket-specific sharp edges: the exact seam you most want independently checked (where a fix can overcorrect, the number that must be recomputed, the ordering that needs adversarial testing). Generic briefs get generic reviews.
 - Output contract: findings go in the review file; the final message is the envelope only: `{"verdict":"PASS|FAIL","blockers":n,"p2":n,"report":"<review file path>"}`. This keeps review bodies out of your context.
-- Final round (r4): ask for a slicing recommendation if the verdict is FAIL.
+- Final round (r4, or the package's last): ask for a slicing recommendation if the verdict is FAIL.
 - Never demand a rebase in review; merge order is your call.
 
 ## While workers run
 
-- Relay, never direct: reviewer → you (envelope + file path) → worker (`send_agent_prompt`: "revise per `<review file>`", plus "this turn ends in hand-off or NEEDS_HUMAN" every time). The reviewer never messages the worker directly; loop counting, divergence relay, and the context guard live with you.
+- Relay, never direct: reviewer → you (envelope + file path) → worker (`send_agent_prompt`: "revise per `<review file>`", plus "this turn ends in hand-off or NEEDS_HUMAN" every time; package lanes also name the stage's disposition per `packages.md`). The reviewer never messages the worker directly; loop counting, divergence relay, and the context guard live with you.
 - Same worker session for the whole ticket. The worker delegates implementation churn to its own subagents (see `worker.md`), so its session keeps spec understanding and review history across all rounds. Never spawn a fresh worker session per round.
 - The review file is the pointer. Relay verdict + counts + path only. Don't open review files yourself; the findings, quotes, and the worker's `Diverged:` sections live in the file and the PR comment, not in your context. Exceptions: extracting verbatim blockers for an exhaustion notice, or an explicit human question.
 - A worker iteration ends with commits + push + a short PR comment headed `Review from <reviewer-name>` (requested changes summary + divergences). Relay divergences to the reviewer on its next round.
@@ -152,14 +157,14 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
 
 - Default path: human → you → worker. Direct human↔worker chat in a Paseo tab is allowed, but the worker must close the loop with `NEEDS_HUMAN` or a hand-off so a wakeup fires; otherwise you're blind to scope drift. Direct chat tends to loosen turn discipline (workers ending on status notes); if it happens, restate "this turn ends in hand-off or NEEDS_HUMAN" on the next steer.
 - Every worker or reviewer `NEEDS_HUMAN` goes to the human, environment problems included. Never resolve an environment problem with a workaround.
-- Exhausted loop (four FAILs, or P2s still open after r4): notify the human with issue + PR + per-round verdicts + verbatim blockers + usage. Leave both sessions idle (don't archive) until the human decides split or resume. Split-issue bodies must be self-contained (verbatim counterexamples and acceptance inline), never dependent on uncommitted files in a frozen worktree. Close the parent as superseded only once the splits exist.
+- Exhausted loop (four FAILs, or P2s still open after r4; for package lanes, a loop stage at its cap without exiting): notify the human with issue + PR + per-round verdicts + verbatim blockers + usage. Leave both sessions idle (don't archive) until the human decides split or resume. Split-issue bodies must be self-contained (verbatim counterexamples and acceptance inline), never dependent on uncommitted files in a frozen worktree. Close the parent as superseded only once the splits exist.
 - Permission requests wake you via `notifyOnFinish`. Route them to the human; never auto-approve merges or scope expansion.
 
 ## Before merge (on explicit human instruction per ticket, or blanket wave authorization)
 
-1. The final verdict is a PASS from a model other than the worker's, P2s clear; both gates green on the head SHA; definition-of-done checks hold.
+1. The final verdict is a PASS from a model other than the worker's, P2s clear; both gates green on the head SHA; definition-of-done checks hold. Package lanes use the package merge gate instead, and contested findings go to the human per `packages.md`.
 2. No scope beyond the issue.
-3. Workers and reviewers never merge; all merges run through you. Merging over a FAIL is allowed only with human approval plus an open follow-up issue carrying the requirement (detail + acceptance), referenced at close. Never waive silently. Never run a fifth round; a human-authorized exception round is a new bounded round with its own report.
+3. Workers and reviewers never merge; all merges run through you. Merging over a FAIL is allowed only with human approval plus an open follow-up issue carrying the requirement (detail + acceptance), referenced at close. Never waive silently. Never run a round past the cap (fifth, in the default loop); a human-authorized exception round is a new bounded round with its own report.
 4. Order by conflict risk, not completion order: isolated surfaces first, the shared-surface cluster last; on the same file, the bigger diff before the smaller one (keeps the other's rebase cheap).
 5. Per merge: mark the PR ready (`gh pr ready`) only now, if PRs are drafts → SHA-pinned green CI (`gh run list --branch <b> --json headSha,conclusion` must show success on the exact head SHA; never trust "latest run green"; wait bounded if it's running, including on docs-only heads) → merge with the Setup strategy → `git fetch` → close or transition the issue if the merge didn't (reference any follow-up) → tear down that lane's gate resources (that lane's only; never the human's stack, never a blanket prune) and check the hand-off's cleanup evidence → `archive_workspace` (archives its agents too), then confirm both agents show archived.
 6. After every merge, sync your own checkout before anything else: `git fetch origin`, then `git merge --ff-only origin/<base>`. Per merge, not per batch: every read, brief, conflict check (`git merge-tree`), and gate SHA check against a stale checkout answers a question about a branch that no longer exists. Then recheck the remaining PRs' mergeable status against the new tip.
