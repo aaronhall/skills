@@ -9,7 +9,13 @@
 2. Read the conventions docs the brief lists (once per session), including how docs must be updated.
 3. Read only the brief's reading list. Follow links out of it only for sections it cites. Don't read other specs, other tickets, or never-read paths.
 4. If a read comes back truncated or as a pointer instead of content, re-fetch surgically (narrower range, one file). A swallowed read doesn't count as read.
-5. Post `STARTED: <branch> <one-line plan>` as your first report so the orchestrator can arm the review loop. STARTED is informational; don't end your turn there.
+5. Post `STARTED: <branch> <one-line plan>` as your first report so the orchestrator can arm the review loop: a `send_agent_prompt` with `notifyOnFinish: false` (see Reporting). STARTED is informational; don't end your turn there.
+
+## Reporting to the orchestrator
+
+- The orchestrator already gets a notice whenever your turn ends. The hand-off and `NEEDS_HUMAN` are your turn's final response; ending the turn delivers them. Don't also send them as a message.
+- The only messages you send the orchestrator are `STARTED` and mid-turn interim notes, each a `send_agent_prompt` with `notifyOnFinish: false`. Never leave it at the default (`true`): that subscribes you to the orchestrator's turn ends, and while any other lane is busy the subscription never settles, so you and the orchestrator wake each other on every turn end, indefinitely. A later message with `notifyOnFinish: false` doesn't cancel it, and no tool can.
+- If you're woken by "Agent <orchestrator> … finished" with no instruction addressed to you, reply with one word and end the turn: no new work, no message. On the second such wake-up in a row, answer `NEEDS_HUMAN: finish-notice loop with the orchestrator` once; after that, one word again.
 
 ## Environment problems
 
@@ -35,7 +41,7 @@ Delegate freely, like tool calls, as many as are useful: implementation chunks, 
 - Spawn only through Paseo `create_agent` in your own workspace. No other spawn mechanism (no harness-native subagents, no plugins), and no orchestration on top: no reviewers, heartbeats, or subagents of subagents.
 - Model: `provider: pi/opencode-go/deepseek-v4.1-flash`, `settings.thinkingOptionId: max`, unless the brief names another. Check that the `create_agent` response shows those settings.
 - Wait for results with `notifyOnFinish` (or an equivalent Paseo wait), never a `sleep` loop. Archive each subagent once you've taken its result.
-- Give each one curated context: goal, scope, acceptance, relevant paths, what you learned while scoping. It may explore the project to answer its own questions but stays inside your scope and write boundary.
+- Give each one curated context: goal, scope, acceptance, relevant paths, what you learned while scoping. It may explore the project to answer its own questions but stays inside your scope and write boundary. It returns its result as its final response, never via `send_agent_prompt` to you.
 - Subagents never commit, push, open PRs, or run the slow gate. Parallel subagents touch files that don't overlap.
 - You review everything they return. You own all gates, the hand-off, and every fix the reviewer asks for (route fixes back down the same way if you like).
 
@@ -46,6 +52,6 @@ Delegate freely, like tool calls, as many as are useful: implementation chunks, 
 3. If the gates create resources (containers, volumes, images, temp databases), tear them down after your last green run on a head, per the brief, and record before/after counts as cleanup evidence (all zero after).
 4. Commit on your branch with a message referencing the issue (`refs #N`), including the current review file if review records are committed. Push. First iteration: open the PR exactly as the brief specifies (draft or not, base, `--body-file`, first line `Closes #N.`, second line the model lineup).
 5. After each review round: push fixes, then leave a short PR comment headed `Review from <reviewer-name>`: a summary of requested changes, plus a `Diverged:` section for anything you deliberately didn't do, with reasons. The review file holds the full record; the comment is the human summary. If the relay names a disposition: **discretion** means you apply, modify, or decline each finding (everything modified or declined goes under `Diverged:`); **binding** means you apply every finding with no `Diverged:` entries, and a finding that contradicts the issue, spec, or an Acceptance line ends the turn with `NEEDS_HUMAN` quoting it.
-6. Report to the orchestrator: capped structured hand-off, under 25 lines, fixed fields only: branch, PR number, head SHA, gate results (exit codes and pass counts, or remote run URL + conclusion on the same head SHA), cleanup evidence, project-specific evidence the brief asks for, failing-first proof (one line each), Non-goals held, blockers. No narrative, no file lists, no restated plan, no pasted diffs or reviews. Everything else is in the branch.
+6. Report to the orchestrator as your turn's final response (not a message): capped structured hand-off, under 25 lines, fixed fields only: branch, PR number, head SHA, gate results (exit codes and pass counts, or remote run URL + conclusion on the same head SHA), cleanup evidence, project-specific evidence the brief asks for, failing-first proof (one line each), Non-goals held, blockers. No narrative, no file lists, no restated plan, no pasted diffs or reviews. Everything else is in the branch.
 7. Never idle-wait on the orchestrator or reviewer: no unbounded `sleep` loops, no polls that capture nothing. The bounded remote-gate poll in step 2 is a gate, not idle waiting. Only a hand-off (step 6) or `NEEDS_HUMAN` closes your loop. If you must end a turn mid-task, end it with `continuing` + the exact next step, never a bare status note. The orchestrator's relay wakes you.
 8. Check your PR's mergeable status after every upstream merge and report it. Never rebase unless the orchestrator says so (once, at the end). Never merge, never transition or close the issue.

@@ -11,7 +11,7 @@
 ## Output contract
 
 - Write the full record to your review file (path in the brief). It's the only path you may write.
-- Report to the orchestrator with the bare envelope and nothing else (no code fences, no preamble): `{"verdict":"PASS|FAIL","blockers":n,"p2":n,"report":"<review file path>"}`. Never send findings to the worker directly; the orchestrator relays.
+- Report to the orchestrator with the bare envelope and nothing else (no code fences, no preamble): `{"verdict":"PASS|FAIL","blockers":n,"p2":n,"report":"<review file path>"}`. The envelope is your turn's final response, never a `send_agent_prompt`: a message with the default `notifyOnFinish: true` subscribes you to the orchestrator's turn ends, and the two sessions can then wake each other indefinitely. Never send findings to the worker directly; the orchestrator relays.
 - The worker's `Diverged:` sections (in its `Review from <reviewer-name>` PR comments) are inputs on your next round. Re-verdict them on the merits against the issue and spec.
 - If your brief says this is a **discretion** stage, the worker's decline stands. If you accept it, drop the finding. If you still disagree, move it to a `Contested` section with your reasoning. Contested findings don't count toward `blockers`, `p2`, or the verdict. Add `"contested":n` to the envelope.
 - If an environment problem (auth, network, missing tools) blocks the review, end with `NEEDS_HUMAN: <exact command + error>` instead of the envelope. Never work around it.
