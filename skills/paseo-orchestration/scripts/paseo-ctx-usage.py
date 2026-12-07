@@ -22,12 +22,13 @@ import json
 import os
 import pathlib
 import sys
+from typing import NoReturn
 
 PASEO_HOME = pathlib.Path(os.environ.get("PASEO_HOME") or os.path.expanduser("~/.paseo"))
 PI_AGENT_DIR = pathlib.Path(os.environ.get("PI_CODING_AGENT_DIR") or os.path.expanduser("~/.pi/agent"))
 
 
-def unavailable(reason, code=1):
+def unavailable(reason, code=1) -> NoReturn:
     print(f"CONTEXT: unavailable ({reason})")
     sys.exit(code)
 
@@ -40,8 +41,14 @@ def last_usage(session_file):
                 o = json.loads(line)
             except ValueError:
                 continue
-            msg = o.get("message") if isinstance(o.get("message"), dict) else {}
-            u = o.get("usage") if isinstance(o.get("usage"), dict) else msg.get("usage")
+            if not isinstance(o, dict):
+                continue
+            msg = o.get("message")
+            if not isinstance(msg, dict):
+                msg = {}
+            u = o.get("usage")
+            if not isinstance(u, dict):
+                u = msg.get("usage")
             if isinstance(u, dict) and "totalTokens" in u:
                 last = u
     return last
