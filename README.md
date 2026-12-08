@@ -19,7 +19,7 @@ npx skills update <skill-name>
 | Skill | What it is |
 |---|---|
 | `paseo-orchestration` | Explicit-only orchestrator role for Paseo multi-agent workflows: per-ticket worker and reviewer agents in isolated worktrees, review loop, merge gate. Invoke with `/skill:paseo-orchestration`. Never loads automatically. |
-| `move-project-to-host` | Explicit-only. Copies a project to another machine over SSH (`rsync`, including `.git` and `.env`), then tries to install dependencies there. Run `/skill:move-project-to-host <host> [dest-path]` on the machine that has the project. |
+| `move-project-to-host` | Explicit-only. Copies a project to another machine over SSH (`rsync`, including `.git` and `.env`), then tries to install dependencies there, after you OK a summary. Run `/skill:move-project-to-host <host> [dest-path]` on the machine that has the project. |
 
 ## Notes
 
