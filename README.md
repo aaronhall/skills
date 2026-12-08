@@ -19,7 +19,7 @@ npx skills update <skill-name>
 | Skill | What it is |
 |---|---|
 | `paseo-orchestration` | Explicit-only orchestrator role for Paseo multi-agent workflows: per-ticket worker and reviewer agents in isolated worktrees, review loop, merge gate. Invoke with `/skill:paseo-orchestration`. Never loads automatically. |
-| `move-project-to-host` | Explicit-only. Moves a project between machines through GitHub, e.g. laptop (planning) → workstation (long-running orchestration). `/skill:move-project-to-host send` on the source (inventory, `HANDOFF.md`, commit, push), then `/skill:move-project-to-host receive <owner>/<repo>` on the destination (clone, scp local-only files without reading them, deps, optional Paseo registration). Install on both machines; per-machine settings live in `~/.config/move-project-to-host/config`; one-time SSH setup in `setup.md`. |
+| `move-project-to-host` | Explicit-only. Copies a project to another machine over SSH (`rsync`, including `.git` and `.env`), then tries to install dependencies there. Run `/skill:move-project-to-host <host> [dest-path]` on the machine that has the project. |
 
 ## Notes
 

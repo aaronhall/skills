@@ -1,5 +1,5 @@
 interface:
   display_name: "Move Project to Host"
-  short_description: "Move a project to another machine via GitHub"
+  short_description: "Copy a project to another machine over SSH"
 policy:
   allow_implicit_invocation: false
