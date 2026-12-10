@@ -5,14 +5,14 @@ The human assigns models per ticket by shorthand and changes them often. Resolve
 | Shorthand | Harness | Provider | Model | Thinking |
 |---|---|---|---|---|
 | `spark` | `pi` | `opencode-go` | `muse-spark-1.3-contributor` | `xhigh` default; human rarely overrides |
-| `opus` | `pi` | `anthropic` | `claude-opus-5-5` | human specifies every time; ask if missing |
-| `sonnet` | `pi` | `anthropic` | `claude-sonnet-5-5` | human specifies every time; ask if missing |
+| `opus` | `claude` | — | `claude-opus-5-5` | human specifies every time; ask if missing |
+| `sonnet` | `claude` | — | `claude-sonnet-5-5` | human specifies every time; ask if missing |
 | `deepseek` / `dsf` | `pi` | `opencode-go` | `deepseek-v4.1-flash` | `max` default; human may override |
 
 Columns:
 
 - **Harness**: the Paseo agent provider (`pi`, `codex`, `claude`, …), i.e. the agent program that runs the session.
-- **Provider**: the billing route inside the harness (`opencode-go`, `openrouter`, `anthropic`, …).
+- **Provider**: the billing route inside the harness (`opencode-go`, `openrouter`, …). `—` means the harness has only one.
 - **Model**: the model id on that route.
 - **Thinking**: the Paseo `thinkingOptionId`.
 
@@ -26,7 +26,8 @@ Columns:
 ## Rules
 
 - Billing routes matter. The same model is often listed under several providers (`opencode-go/*`, `openrouter/*`, direct, …) with different cost and quota. Spawn on the mapped route. Never swap to a same-name model on another route without explicit approval.
-- `create_agent.provider` is `<harness>/<model id exactly as list_models shows it>`. For `pi` the model id carries the provider prefix, so `spark` spawns as `pi/opencode-go/muse-spark-1.3-contributor` and `sonnet` as `pi/anthropic/claude-sonnet-5-5`. Don't mistake a provider prefix for a harness: `anthropic/…` under `pi` never becomes `claude/…` (that's a different harness).
+- `create_agent.provider` is `<harness>/<model id exactly as list_models shows it>`. For `pi` the model id carries the provider prefix, so `spark` spawns as `pi/opencode-go/muse-spark-1.3-contributor`. The `claude` harness has no prefix, so `sonnet` spawns as `claude/claude-sonnet-5-5`.
+- `opus` and `sonnet` always run on the `claude` harness, never through `pi/anthropic/…`, even though `pi` lists the same models.
 - Always pass `settings.thinkingOptionId` explicitly. Harness defaults can be low (Codex defaults to `low`).
-- Set `settings.modeId` only when the harness has modes. `pi` has none.
+- Set `settings.modeId` only when the harness has modes. `pi` has none. For `claude`, pass `auto` unless the human says otherwise.
 - Codex modes (only when a codex model is assigned): `auto` / `auto-review` stall on per-action approvals, each one waking you; `full-access` never prompts. Reviewer read-only is enforced by the brief and the single writable path, not by mode.
