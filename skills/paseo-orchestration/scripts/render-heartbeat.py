@@ -6,7 +6,7 @@ state file -- never hand-written, never edited. Rotation = re-run this script,
 delete the old heartbeat by its recorded ID, create the new one.
 
 Usage:  python3 render-heartbeat.py [--state .pi/wave-state.json]
-        python3 render-heartbeat.py --ids      # just the live worker agent IDs
+        python3 render-heartbeat.py --ids      # live worker + rebase worker agent IDs
 
 --state defaults to .pi/wave-state.json relative to the current directory.
 The context warn threshold comes from settings.contextWarnTokens (default 250000).
@@ -87,6 +87,11 @@ def render(state):
             r = as_dict(revs[tier])
             if r.get("agentId"):
                 lines.append(f"    {tier}: agent={r.get('agentId')} model={r.get('model')}")
+        rebase = t.get("rebase") if isinstance(t.get("rebase"), dict) else {}
+        for role in ("worker", "reviewer"):
+            a = as_dict(rebase.get(role))
+            if a.get("agentId"):
+                lines.append(f"    rebase-{role}: agent={a.get('agentId')} model={a.get('model')}")
     ti = state.get("trackingIssue") or {}
     if ti.get("issue") and settings.get("repo"):
         lines += [
@@ -112,16 +117,18 @@ def render(state):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", default=".pi/wave-state.json")
-    ap.add_argument("--ids", action="store_true", help="print live worker agent IDs only")
+    ap.add_argument("--ids", action="store_true", help="print live worker and rebase worker agent IDs only")
     args = ap.parse_args()
 
     state = load(args.state)
 
     if args.ids:
         for _issue, t in live_tickets(state):
-            agent_id = as_dict(t.get("worker")).get("agentId")
-            if agent_id:
-                print(agent_id)
+            rebase = t.get("rebase") if isinstance(t.get("rebase"), dict) else {}
+            for w in (t.get("worker"), rebase.get("worker")):
+                agent_id = as_dict(w).get("agentId")
+                if agent_id:
+                    print(agent_id)
         return 0
 
     print(render(state))

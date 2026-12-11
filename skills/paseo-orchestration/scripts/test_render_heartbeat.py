@@ -252,6 +252,22 @@ class Load(unittest.TestCase):
         self.assertIn("invalid JSON", msg)
         self.assertIn(p, msg)
 
+    def test_rebase_agents_listed_after_reviewers(self):
+        t = ticket(agent="w-1", reviewers={"r1": {"agentId": "rev-1", "model": "m1"}}, rebase={
+            "worker": {"agentId": "rb-w", "model": "pi/model-a"},
+            "reviewer": {"agentId": "rb-r", "model": "pi/big"},
+        })
+        lines = rh.render(state(tickets={"1": t})).splitlines()
+        i = lines.index("- #1 running  agent=w-1  model=pi/model-a  branch=issue-1")
+        self.assertEqual(lines[i + 1], "    r1: agent=rev-1 model=m1")
+        self.assertEqual(lines[i + 2], "    rebase-worker: agent=rb-w model=pi/model-a")
+        self.assertEqual(lines[i + 3], "    rebase-reviewer: agent=rb-r model=pi/big")
+
+    def test_rebase_without_agents_or_wrong_type_adds_nothing(self):
+        for rebase in ({}, {"worker": {"model": "m"}}, "rb-bare", None):
+            out = rh.render(state(tickets={"1": ticket(rebase=rebase)}))
+            self.assertNotIn("rebase-", out)
+
 
 class Main(unittest.TestCase):
     def setUp(self):
@@ -299,6 +315,16 @@ class Main(unittest.TestCase):
         code, out = self.run_main("--state", self.write_state(st), "--ids")
         self.assertEqual(code, 0)
         self.assertEqual(out.splitlines(), ["w-1", "w-3", "w-6"])
+
+    def test_ids_include_live_rebase_workers_but_not_rebase_reviewers(self):
+        st = state(tickets={
+            "1": ticket(agent="w-1", rebase={"worker": {"agentId": "rb-1"}, "reviewer": {"agentId": "rr-1"}}),
+            "2": ticket(status="merged", agent="w-2", rebase={"worker": {"agentId": "rb-2"}}),
+            "3": {"status": "running", "rebase": {"worker": "rb-3"}},  # bare string, no worker
+        })
+        code, out = self.run_main("--state", self.write_state(st), "--ids")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(), ["w-1", "rb-1", "rb-3"])
 
     def test_ids_prints_nothing_when_no_live_workers(self):
         code, out = self.run_main("--state", self.write_state(state()), "--ids")

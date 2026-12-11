@@ -22,6 +22,17 @@
 - You'll re-find some of r1's already-fixed P2s. Report them anyway (confirmation counts); the orchestrator dedupes.
 - Plan review (this round only): judge the worker's plan in the issue body against the issue's Goal, Scope, and Non-goals: faithful reading, sound approach. A misread plan is a blocker even if the code matches the plan; quote the diverging line.
 
+## Rebase review
+
+If your brief makes this a rebase review, you are a new session judging one thing: whether a conflicted rebase kept both sides' intent. The ticket's implementation already passed review; don't re-review it.
+
+- Inputs: the landed PRs and their issues, the overlapping files, the conflicted files, and the old base, old head, new head, and target SHAs, all from your brief. Read the landed PRs and this branch's issue and PR before reading any resolution.
+- Start from `git range-diff <old-base>..<old-head> <target>..<new-head>`: it shows how each commit changed in the rebase. Then read each conflicted file at the new head against both sides (`git diff <old-head> <new-head> -- <file>`, `git diff <old-base> <target> -- <file>`).
+- Blockers: a landed change dropped or reverted; this branch's change lost or altered; a resolution that takes one side wholesale where both changed the hunk; commits dropped or added (range-diff shows a heavily changed commit as one dropped plus one added, so check the content before calling it a drop); behavior neither side asked for; red or missing gate evidence on the new head.
+- A conflict where keeping one side's behavior undoes the other's isn't yours to rule on: end with `NEEDS_HUMAN` naming both PRs and the two behaviors.
+- Scope: only what the rebase changed. Pre-existing issues in either side go under a `Not in scope` heading and don't count toward the verdict.
+- Fix rounds cover the new range only, same session. Same output contract and envelope as any review.
+
 ## Verdict
 
 - **PASS**: every Acceptance line checkably green, tests cover the change, the worker's gate evidence is green on the head SHA, definition-of-done checks hold, no Non-goal territory entered.
