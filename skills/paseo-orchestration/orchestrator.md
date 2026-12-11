@@ -13,7 +13,7 @@ Settle every item with the human, then record the answers under `settings` in th
 5. **Review records.** Ask: commit review records into the repo (which directory?), or keep them local-only (an excluded path in each worktree, never committed, gone when the worktree is archived)?
 6. **Secrets and environment.** Untracked files worktrees need (env files, credentials) and how they get them. Standing rule either way: agents copy secret files whole and never read or print their contents.
 7. **Merging.** Merge strategy (squash, merge, rebase). Draft PRs marked ready at merge time, or not. Whether merges auto-close issues (GitHub only does this on default-branch merges) or you close them by hand. Merge authorization: per ticket, or blanket per wave.
-8. **Models.** Per lane, either an execution package from `packages.md` (plus any per-lane overrides and its open thinking choices) or explicit worker, r1, and r2 assignments for the default loop. Every model resolved through `models.md` with all four fields confirmed.
+8. **Models.** Per lane, either an execution package from `packages.md` (plus any per-lane overrides and its open thinking choices) or explicit worker, r1, and r2 assignments for the default loop. Every model resolved through `models.md` with all four fields confirmed. Rebase sessions take no new assignment: they reuse the lane's worker and r2 (or r1) models, per **Rebasing**.
 9. **Hosts.** Whether any agent runs on another Paseo host. Agents on another host can't read `<skillDir>` or this machine's paths; settle how they get their role files before spawning there.
 10. **Pre-flight.** Run `git fetch origin`, `gh auth status`, and Paseo `list_providers`, and report any failure. Never work around an environment problem (auth, network, missing tools, permissions). Surface it to the human and wait.
 
@@ -36,6 +36,9 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
                  "package": null, "packageOverrides": {},
                  "worker": { "agentId": "", "model": "<shorthand>", "providerModel": "", "thinking": "" },
                  "reviewers": { "r1": { "agentId": "", "model": "", "providerModel": "" }, "r2": {} },
+                 "rebase": { "oldBase": "", "oldHead": "", "newHead": "", "kind": "clean|conflicted",
+                             "worker": { "agentId": "", "model": "", "providerModel": "", "thinking": "" },
+                             "reviewer": { "agentId": "", "model": "", "providerModel": "", "thinking": "" } },
                  "pr": 0, "headSha": "", "baseSha": "", "status": "",
                  "verdicts": [ { "tier": "", "stage": null, "disposition": "", "model": "", "verdict": "",
                                 "blockers": 0, "p2": 0, "contested": 0, "report": "" } ] }
@@ -43,6 +46,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json` (and the local r
 }
 ```
 
+- `rebase` holds the lane's latest rebase (see **Rebasing**); a later rebase overwrites it. Rebase-review verdicts go in `verdicts` with tier `rebase`.
 - `package` is the package name, or `null` for the default loop. Package lanes key `reviewers` by round (`r1`, `r2`, …) and record each verdict's `stage` and `disposition`.
 - Ticket `status` values: `running`, `in-review`, `parked` (waiting on the human), `merged`, `closed`, `archived`, `abandoned`. The heartbeat skips `parked` and the finished statuses.
 - Update it on every transition (spawn, hand-off, verdict, merge, archive). Edit it surgically; never rewrite it whole. It's small enough to read in full every sweep.
@@ -122,7 +126,7 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 - Gates: exact fast and slow gate commands, how lanes isolate the slow gate, the teardown command and cleanup evidence. Both green before push.
 - PR convention, per Setup: e.g. `gh pr create --draft --base <base> --repo <repo> --body-file <file>`. First body line `Closes #N.` Second line is the model lineup: worker, r1, r2 with model + thinking each, no harness/provider (e.g. `Models: worker dsf/max · r1 spark/xhigh · r2 sonnet/xhigh`). Package lanes lead with the package name and give round ranges per stage (e.g. `Package B: worker sonnet/xhigh · r1 dsf/max · r2+ opus/xhigh`). You supply the lineup; the worker copies it and extends it if tiers change. Review weight depends on who reviewed, so this keeps it findable.
 - Hand-off: capped and structured, under 25 lines, fixed fields only: branch, PR number, head SHA, gate results, cleanup evidence, project-specific evidence from the definition of done, failing-first proof where applicable. No narrative, no file lists. (The bare envelope is the reviewer's contract, not the worker's.)
-- Check PR mergeable status after every upstream merge and report it. Never rebase mid-loop; the rebase happens once, at the end, on your instruction. No merges, no issue transitions. Subagent rules (model, spawn mechanism, limits) come from `worker.md`; put them in the brief only to override the subagent model.
+- Check PR mergeable status after every upstream merge and report it. Never rebase; a separate rebase session does it at the end (see **Rebasing**). No merges, no issue transitions. Subagent rules (model, spawn mechanism, limits) come from `worker.md`; put them in the brief only to override the subagent model.
 - Definition of done, from Setup.
 
 ## Reviewer brief template
@@ -147,7 +151,7 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 - Blind-r2 dedupe: the scour pass will re-find some of r1's already-fixed P2s; that's confirmation, not waste. Drop the fixed overlaps. Send the worker only genuinely new findings, plus any r1 item r2 shows was fixed wrong (that one is a blocker regardless of tier).
 - P2s and nits get fixed and re-reviewed even on PASS. CI failures go back to the owning worker session only.
 - If review records are committed: after every worker hand-off, check the worker worktree's `git status --short` for an untracked review file, and if present, steer a close-out commit (docs only, push, report head SHA). Nobody else owns this step.
-- Rebase last, review once. Never rebase mid-loop. A worker finishes review and its gates on its own base; the rebase happens once, at the end: when the branch is review-PASS and gate-green (pre-merge sync onto `origin/<base>`), or when the PR reads CONFLICTING at merge time. One rebase absorbs N landed commits at once (cost scales with file overlap, not commit count), so deferring doesn't compound. After every rebase: re-run the gates from fresh state (retained databases, volumes, and caches can hide breakage) plus a bounded re-confirmation (content identity of the rebased commits + gate evidence, short new record). Never a full re-review, never riding the old PASS. If the rebase surfaces a semantic conflict (both lanes changed the same behavior), stop: NEEDS_HUMAN, never a unilateral redesign.
+- Rebase last. Never rebase mid-loop; the lane finishes review and its gates on its own base. The rebase follows **Rebasing**.
 - Context guard: track each worker's context every sweep with `python3 <skillDir>/scripts/paseo-ctx-usage.py <full-agent-uuid> | grep CONTEXT` (pi workers on this host only; anything else prints `CONTEXT: unavailable`, so raise it with the human at Setup). Warn only above `settings.contextWarnTokens`; never stop progress for context alone. If a worker nears `settings.contextSplitTokens` with no hand-off in sight, plan a scope split with the human before the ceiling; don't let it churn silently. Lower both thresholds for workers on models with smaller context windows. Reviewers' guard is the new-range-only rule.
 - Watchdog (finish notifications can drop): while any lane is active, keep exactly one heartbeat for the whole wave (`create_heartbeat`, cron `*/5 * * * *`, actionables only, covering every live agent by ID including a `paseo-ctx-usage.py` CONTEXT line per worker, bounded with `expiresIn` / `maxRuns` to about 2h). Never one heartbeat per ticket. Render its prompt with `python3 <skillDir>/scripts/render-heartbeat.py --state .pi/wave-state.json`; never hand-write or edit it. Rotation = re-render, `delete_heartbeat` by the recorded ID, `create_heartbeat`, record the new ID. A successful delete is the confirmation (there's no heartbeat list tool). Rotate on material roster changes; a stale prompt between rotations is harmless. The turn that parks or lands the last active lane deletes the heartbeat (or narrows it to the remaining active lanes). Never leave a heartbeat polling an all-parked roster; re-arm on the next spawn or steer.
 - Finish-notice loop guard. Your own `create_agent` / `send_agent_prompt` keep the default `notifyOnFinish: true`; relays and hand-offs need the wake-up. A worker or reviewer that messages you with the default is now subscribed to your turn ends too. While any other lane is busy, neither subscription settles: each of your turn ends wakes it, and each of its turn ends wakes you. Signature: repeated `Agent <id> … finished` notices from one agent with "It still has agents it is waiting on" and no new content ("Still waiting", a status repeat). Replying can't break it, because every turn end notifies the other side, and Paseo has no tool to cancel a subscription. On the second content-free notice in a row from one agent, tell the human: agent ID, the signature, and the ways out (a human cancel of that agent's turn mid-flight ends your follow of it until your next relay; archiving it; or waiting until no other lane is busy). Until they decide, answer its notices with one word.
@@ -158,7 +162,7 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 ## Standing patterns
 
 - Flakes: before calling a red gate a flake, do an isolated rerun of the failing test plus a fresh-state full rerun, and check host resource pressure. When reds appear only under parallel runs, rerun serially.
-- Contract vs design: rulings on how to interpret the contract belong to reviewers, never to implementers mid-turn. A genuine design divergence (both sides valid, mutually exclusive, e.g. a landed shape vs a branch shape) isn't reviewable: stop, NEEDS_HUMAN with reconcile-vs-rule options, forbid unilateral redesign. The prior PASS stands; re-entry is via bounded re-confirmation.
+- Contract vs design: rulings on how to interpret the contract belong to reviewers, never to implementers mid-turn. A genuine design divergence (both sides valid, mutually exclusive, e.g. a landed shape vs a branch shape) isn't reviewable: stop, NEEDS_HUMAN with reconcile-vs-rule options, forbid unilateral redesign. The prior PASS stands; once the human rules, the rebase resumes per **Rebasing**.
 - Reviewers show no progress signal while deliberating. Don't apply the worker stall rule to them. One status nudge past about 20 silent minutes; replace only with a fresh identical brief (deliberation isn't resumable).
 - The reviewer's independence is the most valuable part of the loop. Protect it: own-session reviewers, new-range discipline, explicit ruling assignments, no direct worker contact, no rebase demands in review.
 - Your own hygiene: one heartbeat per wave, ID recorded. After every merge (not once per wave), sync your checkout with `git fetch origin` + `git merge --ff-only origin/<base>`. Never `reset --hard`, which destroys uncommitted tracked work. `--ff-only` refuses instead of clobbering; if it refuses, stop and look.
@@ -176,9 +180,39 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 - Exhausted loop (four FAILs, or P2s still open after r4; for package lanes, a loop stage at its cap without exiting): notify the human with issue + PR + per-round verdicts + verbatim blockers + usage. Leave both sessions idle (don't archive) until the human decides split or resume. Split-issue bodies must be self-contained (verbatim counterexamples and acceptance inline), never dependent on uncommitted files in a frozen worktree. Close the parent as superseded only once the splits exist.
 - Permission requests wake you via `notifyOnFinish`. Route them to the human; never auto-approve merges or scope expansion.
 
+## Rebasing
+
+A rebase that resolves conflicts is a merge decision, not a mechanical step: whoever resolves a conflict has to know what both sides were for, or it can silently undo work that already landed. So the rebase gets the landed side's context, and a conflicted rebase gets its own review.
+
+- **When.** Once, at the end: when the branch is review-PASS and gate-green (pre-merge sync onto `origin/<base>`), or when the PR reads CONFLICTING at merge time. One rebase absorbs N landed commits at once (cost scales with file overlap, not commit count), so deferring doesn't compound. If more lands before the merge, the next rebase repeats these steps.
+- **Rebase worker.** Always a new session, never the lane's worker session. Same harness, provider, model, and thinking as the lane's worker assignment (the package's worker for package lanes, per-lane overrides included). Spawn it in the lane's workspace: title `<N> rebase`, labels `issue=<N>`, `role=rebaser`. One writer per worktree: from here on, the lane's original worker session stays idle, and everything on the branch (rebase-review fixes, CI failures) goes to the rebase worker.
+- **Rebase reviewer** (conflicted rebases only). Always a new session, on the lane's r2 model and thinking; r1's if no r2 was assigned. Package lanes: the stage 2 reviewer, or stage 1's if the package has one stage. Spawn it in the lane's workspace: title `<N> review rebase`, labels `issue=<N>`, `role=reviewer`.
+
+Steps:
+
+1. **Record.** `git fetch origin`. Record the old head (the PR's head SHA), the old base (`git merge-base <old-head> origin/<base>`), and `origin/<base>` as the target in the ticket's `rebase` entry.
+2. **Classify.** `git merge-tree --write-tree --name-only origin/<base> <old-head>`: exit 0 is `clean`, exit 1 is `conflicted` (the printed file names are the conflicts). Record the kind. A rebase that stops on a conflict while replaying commits is `conflicted` too, whatever merge-tree said.
+3. **Gather the landed side.** For the brief, every kind:
+   - Each PR merged since the old base (`git log --oneline <old-base>..origin/<base>`): number, title, and linked issue.
+   - The files both sides changed: the intersection of `git diff --name-only <old-base> <old-head>` and `git diff --name-only <old-base> origin/<base>`.
+   - The command for the landed diff on those files: `git diff <old-base> origin/<base> -- <files>`. Give the command, not the diff.
+4. **Rebase brief.** First line: "Read `<skillDir>/worker.md` and follow its **Rebase session** section. This brief supplies its project specifics." Then: repo, issue, PR, branch, old base, old head, target, kind and conflicted files, the landed-side context from step 3, gates and teardown, headless git, secrets handling, and the hand-off fields from `worker.md`.
+5. **After the hand-off.** Check the new head is on the PR, then run `git range-diff --no-color <old-base>..<old-head> origin/<base>..<new-head>` yourself.
+   - `clean`, every commit marked `=`, and the gates green from fresh state on the new head: done. No review. Any `!`, `<`, or `>` line makes it `conflicted` (a heavily changed commit shows as one dropped plus one added).
+   - `conflicted`: spawn the rebase reviewer (brief below). On FAIL, relay to the rebase worker as "revise per `<file>`; disposition: binding (apply every finding; NEEDS_HUMAN on a conflict with either side's intent)", plus "this turn ends in hand-off or NEEDS_HUMAN". The same reviewer session re-reviews the new range. Cap: two rounds, outside the ticket's review cap. A FAIL on round two is an exhausted loop (**Human coordination**).
+   - Never ride the old PASS across a conflicted rebase, and never send a rebase to the lane's normal reviewers.
+6. **Semantic conflicts.** If keeping one side's behavior undoes the other's (both lanes changed the same behavior), the rebase worker or reviewer stops with NEEDS_HUMAN. Never a unilateral redesign.
+
+Rebase reviewer brief:
+
+- First line: "Read `<skillDir>/reviewer.md` and follow its **Rebase review** section. This brief supplies its project specifics."
+- Inputs: repo, issue, PR, old base, old head, new head, target, the conflicted files, and the same landed-side context the rebase worker got. Not the rebase worker's account of how it resolved things; its hand-off SHAs and gate evidence only.
+- Review file: `<review-dir>/<issue>-rebase-r<n>.md`, the only path it may write.
+- The usual envelope as its final response.
+
 ## Before merge (on explicit human instruction per ticket, or blanket wave authorization)
 
-1. The final verdict is a PASS from a model other than the worker's, P2s clear; both gates green on the head SHA; definition-of-done checks hold. Package lanes use the package merge gate instead, and contested findings go to the human per `packages.md`.
+1. The final verdict is a PASS from a model other than the worker's, P2s clear; both gates green on the head SHA; definition-of-done checks hold. If the head came from a `conflicted` rebase, a rebase-review PASS on that head SHA too. Package lanes use the package merge gate instead, and contested findings go to the human per `packages.md`.
 2. No scope beyond the issue.
 3. Workers and reviewers never merge; all merges run through you. Merging over a FAIL is allowed only with human approval plus an open follow-up issue carrying the requirement (detail + acceptance), referenced at close. Never waive silently. Never run a round past the cap (fifth, in the default loop); a human-authorized exception round is a new bounded round with its own report.
 4. Order by conflict risk, not completion order: isolated surfaces first, the shared-surface cluster last; on the same file, the bigger diff before the smaller one (keeps the other's rebase cheap).

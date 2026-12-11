@@ -29,7 +29,7 @@ A package is a named worker + review pipeline the human assigns to a lane (one t
 - `loop` + `binding`: exits on PASS with 0 blockers and 0 P2.
 - `loop` + `discretion`: exits on PASS (contested findings excluded).
 - A loop that hits its cap without exiting is an exhausted loop (`orchestrator.md`, **Human coordination**). The last round of the last stage asks for a slicing recommendation on FAIL.
-- Merge gate: the last stage has exited, its reviewer model differs from the worker's, both gates are green on the head SHA, and definition-of-done checks hold.
+- Merge gate: the last stage has exited, its reviewer model differs from the worker's, both gates are green on the head SHA, and definition-of-done checks hold. If the head came from a `conflicted` rebase, a rebase-review PASS on that head SHA too (`orchestrator.md`, **Rebasing**).
 - Contested findings from any stage are listed for the human at merge time, with their review file paths. A contested **blocker** needs the human's explicit OK for that ticket even under blanket merge authorization.
 
 ## Packages
