@@ -1,0 +1,643 @@
+# paseo-orchestration v2 planning
+
+Working doc for the v2 rewrite of `skills/paseo-orchestration`. Lives outside
+the skill directory so the skills CLI doesn't ship it to installs.
+
+Item IDs (`A1`, `D3`, …) are stable: refer to them in discussion and never
+renumber. Mark items done in place.
+
+## How we work through this
+
+1. **Gather evidence first (section A).** Done.
+2. **Review v1 against the evidence (section R).** R1–R9 are the discussion
+   order. Each topic pulls in the B–J items it touches, and the decisions are
+   recorded under the topic.
+3. **Rewrite (section K)**, with concision as a hard goal, once R1–R9 are
+   decided. This is the baseline.
+4. **Then the items no R topic covers** (D5, D6, D7, E3, J1), decided one
+   at a time and applied directly to the rewritten skill. (Aaron,
+   2026-12-15.)
+5. **Follow-ups Aaron flagged for after the baseline:** better prompts for
+   every role (G1), the multi-reviewer experiment and research (G2),
+   expanding the packages (F3), public benchmarks (F4), the "don't
+   overthink" prompt for DeepSeek (F5), and how findings were classified
+   (G10).
+
+**Blocks the rewrite:** the reviewer review (G9), in a longer session with
+a separate agent.
+
+**Headline goal (Aaron, 2026-12-15): push most of the work to cheap
+models.** Today that means DeepSeek Flash 4.1: about a hundredth of
+Claude's cost, and capable when handed concrete tasks. Target: DeepSeek
+spend at least 10% of Claude spend (cobrowser: 0.5%). Check every decision
+below against this.
+
+**Roles, not models (Aaron, 2026-12-15).** The skill and this discussion
+define roles. Which model fills each role is a separate mapping that Aaron
+owns and re-maps as the landscape changes. See H1.
+
+**The orchestrator is a blind manager (Aaron, 2026-12-16).** It manages
+agents (spawn, relay, merge, quota) and makes no project or code decisions.
+It shouldn't influence development in any way. Content flows through
+issues, issue comments and review files, and agents may ask each other
+questions directly. Much of what v1 routes through the orchestrator
+doesn't need to go through it. Whether it writes briefs at all is R10.
+
+Framing: this skill is a behavioral prototype for **orchard**, which will
+mechanize much of it and add a better UI. orchard probably won't reuse the
+prompts as written, but they document the patterns it should implement. So
+when we decide something, also note whether it belongs in a prompt, in tooling
+here, or in orchard.
+
+Sources:
+
+- **cobrowser** (the sample): the latest runs on `fedora`, 2026-12-12 to
+  2026-12-13, in the workspace of agent `964cf4cd`. Seven orchestrator
+  sessions in a row, 88 agents in total, using skill commit `abf8c6f`. Run
+  artifacts are in `fedora:~/projects/cobrowser/.pi/`. Research workspace:
+  `fedora:~/orch-v2-research/` (roster, per-session usage table, reports).
+- **viceroy**: ignore. It ran on older prompts with weaker models. Use it only
+  if cobrowser can't answer a question.
+
+---
+
+## A. Evidence: answers from the cobrowser data
+
+Done 2026-12-14. Full reports: `fedora:~/orch-v2-research/reports/A<n>.md`
+(one Opus 5.5 research agent each, DeepSeek Flash 4.1 for bulk reading).
+Spot-checked against transcripts: A2, A8. The rest are unverified by the
+lead, but each cites its sources.
+
+- [x] **A1** Time sinks. Mechanics cost turns and context, not wall-clock:
+      the orchestrator reacts to a finish notice in a median of 16 s, and
+      agents start in 1–3 s. About half of its 955 tool calls are
+      bookkeeping (18% hand-written state-file patches, 24% sweeps,
+      heartbeats and usage checks). Heartbeat turns are 35% of orchestrator
+      turns, and 85 of 89 fires led to no action. The real wall-clock losses
+      were waiting on Aaron before the first launch (12–56 min in 4 of 7
+      sessions), a 56-min dead window from scheduling a wake-up after the
+      usage cap had already hit, and the orchestrator re-running gates itself
+      (48 of 108 min in one session).
+- [x] **A2** Orchestrator context grows 50–150k tokens per active hour and
+      already sits at 95–115k before the first spawn. 44% of growth is the
+      orchestrator's own output: inline briefs, long commands and state-file
+      edits. Heartbeats are 13%. Paseo tool output is only 12%. No session
+      compacted. Six handoffs (2 at the usage cap, 1 by Aaron at 340k, 3 at
+      wave end) all paid for the missing handoff procedure.
+- [x] **A3** Yes, tickets were too big: 20–31k-character issue bodies, 6–14
+      acceptance criteria, 4–16k changed lines. But every Opus xhigh worker
+      compacts at about 367k tokens, roughly 60–125 calls in, so compaction
+      measures session length, not ticket size. Compaction was cheap and lost
+      nothing in 10 samples. The real cost was elapsed time and review churn.
+      The context guard never worked: it is blind to Claude sessions, and its
+      450k split threshold is above the compaction point.
+- [x] **A4** Fresh worker per round versus reused worker made no measurable
+      quality difference. Fresh sessions run at lower context per call and
+      cost about $1–2 to spin up. Reused workers compacted inside 6 of 11 fix
+      rounds anyway. Weak evidence (n=1 fresh-per-round ticket) for relaxing
+      "never spawn a fresh worker per round".
+- [x] **A5** Three rebases happened, and none used the new procedure: the
+      original worker rebased, and the normal next-round reviewer checked it.
+      It worked, because every conflict was in files both lanes only append
+      to. The `abf8c6f` machinery is still untested. Ten PRs merged while
+      behind main and without a sync, because orchestrators read the "When"
+      rule as optional.
+- [x] **A6** Reviewers used no subagents, and workers barely did ($2.84, 0.7%
+      of worker spend). About 44% of Opus worker spend (~$171) went to turns
+      that only read code. DeepSeek did well on leaf modules with a fixed
+      contract and acceptance it could run (zero review findings) and badly
+      on behavior-heavy code it couldn't run. Its "verified" claims were
+      unreliable.
+- [x] **A7** Reviews were accurate (1 clear false positive in 186 findings)
+      but missed things the brief didn't point at. A post-merge security
+      scout found 4 P2s for $14 that six review loops missed. Opus versus
+      Sonnet can't be judged: model and task were fully confounded. The
+      review lens matters more than the model.
+- [x] **A8** Usage checking works: 5 of 7 orchestrators ran `paseo usage`
+      often. The habit wasn't in any prompt, so it was lost at a handoff.
+      Usage limits shaped the run (the 5-hour cap twice, weekly usage from
+      42% to at least 83% in two days). Some fedora-side problems are listed
+      in the report.
+- [x] **A9** Most of Aaron's interventions were about running the machine:
+      quota (~14 of ~63 messages), status he couldn't see, continuity, and
+      ticket size. The skill never mentions quota, pause or takeover.
+      `NEEDS_HUMAN` was never used for real. Workers invented their own
+      `CONTRACT:`, `BOUNDARY` and `DECISION` signals instead. Several rules
+      are contradictory or can't be followed, e.g. foreground gates versus
+      Claude's 10-minute Bash cap.
+
+## R. v1 review: topics in discussion order
+
+Lead's review of the v1 skill (`abf8c6f`) against the section A evidence,
+2026-12-14. Talk through these in order. Record decisions under each topic.
+
+Working assumption (not yet confirmed): v2 still has to run real projects
+well before orchard exists, and every script we add is a draft spec for
+orchard. So when a step is mechanical, the default is to move it out of the
+prompt and into code.
+
+**Keep (the evidence says these worked):**
+
+- One ticket = one workspace = one worktree = one branch = one writer.
+- All messages relayed through the orchestrator, reviewer independence, and
+  the blind r2 review. Only 1 of 186 review findings was clearly a false
+  positive (A7).
+- The verdict envelope plus a review-file path. Review text never enters the
+  orchestrator's context, and Paseo output was only 12% of its context
+  growth (A2).
+- `tick-issue.py`: a script that checks its own writes. It's the model for
+  every new script.
+- Model resolution that pins the exact billing route.
+- No workarounds for environment problems, headless git, CI checked against
+  the exact head SHA, fast-forward-only syncs, and the failure-recovery
+  forensics steps.
+
+**Topics:**
+
+- [ ] **R1 No model of a run longer than one session.** *(Deferred by
+      Aaron 2026-12-15; moved on to R2. Questions still open.)* The state file
+      (`orchestrator.md:22`) has no owner field and no history. Nothing in
+      the skill covers quota, pause, or handing a run to a new orchestrator.
+      cobrowser was seven orchestrators in a relay, and every handoff lost
+      something: a stale owner, briefs hard-coded to the old orchestrator's
+      ID, a retired orchestrator woken up that overwrote the state file, two
+      parallel orchestrators each with its own state file. State was edited
+      about 164 times with one-off Python (A2, A8, A9).
+      Proposal: a run directory with `state.json` (current truth) and
+      `events.jsonl` (append-only log of spawns, verdicts, merges, rulings,
+      usage readings and handoffs). One CLI, `run.py`, is the only way to
+      touch them: typed edits, `usage`, `status`, `handoff`, `pause` /
+      `resume`.
+      **Archive, verified 2026-12-15** (Paseo source at v0.21.1, v0.21.3
+      and v0.21.4, read in Lunar `~/projects/paseo`; not tested live):
+  - Archiving an agent stops finish notices to it. The subscription is
+    suppressed and ended when its subscriber is archived
+    (`bootstrap.ts` `callerIsActive` checks `archivedAt`), and notices are
+    sent with `unarchive: false`, which is a no-op on an archived agent
+    (`agent-prompt.ts` `sendPreparedPromptToAgent`).
+  - Any `send_agent_prompt` to an archived agent unarchives and wakes it.
+    The MCP tool has no `unarchive` option, and the default is `true`. So a
+    worker sending `STARTED` to a stale orchestrator ID revives it.
+  - Finish subscriptions belong to the agent that sent the prompt, and no
+    tool subscribes without sending a prompt, transfers a subscription, or
+    unsubscribes. A successor gets no notices from agents that were already
+    mid-turn at the handoff; an archived predecessor's are dropped.
+    Implication: archive is necessary but not sufficient. `run.py` needs an
+    owner check on every write, and the successor has to re-subscribe to
+    running agents (a short steer to each, or the sweep). A Lunar
+    `follow_agent` / `unfollow_agent` pair would fix this and B4 together.
+
+      Open questions:
+  - Should two orchestrators be able to run on the same repo at once? Lean:
+    no. One orchestrator per repo, with parallel work done as parallel
+    tickets.
+  - Who triggers a handoff? Lean: the orchestrator proposes it at a context
+    or elapsed-time threshold, and Aaron confirms.
+  - What's the default usage policy? Lean: pause on a projection, not a
+    fixed 95%, with resume scheduled first, set per run.
+
+  Touches B2, C4, D1–D4.
+
+  **Deferred again (Aaron, 2026-12-16):** handing off by hand is fine for
+  now, as long as the new orchestrator can read the state file. Interim
+  manual handoff checklist, from finding 18 in
+  `key-research-findings.md` (the file's content was fine; the hazards are
+  around it):
+  - Archive the old orchestrator and never message it again. Any message
+    revives it, and a revived one overwrote the state file.
+  - Delete the old heartbeat by its recorded ID and create a new one.
+    (Inferred, not verified: a heartbeat keeps waking the agent that
+    created it.)
+  - Send every running agent a short message from the new orchestrator,
+    so it gets their finish notices. Subscriptions don't transfer.
+  - Update any agent ID of the old orchestrator held in the state file or
+    in a brief.
+  - Check the state against reality (git, PRs, `paseo ls`) before acting.
+    Successors spent 50–80k tokens doing this, and it was usually
+    justified.
+- [x] **R2 The model does the mechanics.** The heartbeat wakes the model
+      every 5 minutes, and 85 of 89 wake-ups found nothing to do
+      (`orchestrator.md:156`). The model types out every brief (`:114–143`).
+      Merge (`:219`) and rebase (`:193–202`) are step lists written in
+      prose. About half of the 955 orchestrator tool calls were bookkeeping
+      (A1). Direction: extend the `tick-issue.py` pattern. Any step with one
+      right answer becomes a script, and prose is kept for judgment. Review
+      the existing scripts' code here. Touches B1, C1–C4.
+      **Decided (Aaron, 2026-12-15):** yes. Routine steps with one right
+      answer become scripts; judgment stays in the prompt. Which scripts,
+      the heartbeat replacement, and the code review of the existing
+      scripts happen during the rewrite (K).
+- [x] **R3 Nothing sizes tickets, and the guard can't fire.** Checking a
+      ticket's scope gets one line (`orchestrator.md:109`). The worker's "too
+      big" report (`worker.md:32`) fired 0 times in 17 workers. The context
+      guard (`orchestrator.md:155`) can't see Claude sessions, and its 450k
+      split point is above the ~367k where they auto-compact (A3).
+      Direction: a planning and sizing step before launch, plus tripwires on
+      compaction count and elapsed time. Touches B3, E1, E2, H1.
+      **Decided (Aaron, 2026-12-15):**
+  - Goal: small tasks, for quality (drift as context grows, somewhere
+    past ~150–300k) and cost (small, well-specified tasks don't need a
+    frontier model and can review and fix themselves).
+  - New role, the **scoper** (covers E1, E2, and H1's planner and sizer).
+    A strong model that translates between the issue writer (the product
+    role: Aaron or agents) and the lead worker, so how the original issue
+    was written matters less. Runs just before a ticket launches, against
+    current main, so the scope isn't stale.
+  - Scoper steps: decide whether the issue fits one worker session and
+    split it if not; for each piece, read the code and write an issue body
+    that matches it; break it into subtasks, each with a fixed interface
+    and acceptance it can run itself (A6), and assign each a model (F1).
+  - Structure: the original issue stays the user story. Its GitHub
+    sub-issues are 1:1 with lead worker sessions (one workspace, branch and
+    PR each). The lead does each subtask itself or delegates it to a
+    subagent on the assigned model. Subtasks are a list in the sub-issue
+    body, not more GitHub issues (confirmed by Aaron).
+  - Tripwire: a worker auto-compacting means the scope was too big. Log it
+    as feedback for the scoper. Replaces the context guard.
+  - No approval gate. During v2 testing Aaron reads the scoped issue and
+    sub-issues.
+  - How the scoper sizes work is open. Aaron will settle it in a separate
+    conversation (2026-12-16).
+- [x] **R4 Delegation advice has no triggers, and one claim is false.**
+      "Delegate freely" (`worker.md:39`) gives no triggers.
+      `orchestrator.md:148` and `:229` claim delegation keeps worker context
+      flat; it didn't. `reviewer.md` never mentions subagents. 44% of Opus
+      worker spend went to reading code (A6). Direction: concrete triggers.
+      Delegate reading from the first step, and delegate self-contained
+      modules whose interface is already committed and whose tests the
+      subagent can run. Touches F1, F2, G3, L1.
+      **Goal (Aaron, 2026-12-15):** DeepSeek spend at least 10% of Claude
+      spend. Baseline in cobrowser: $2.90 versus $539 (0.5%, from
+      `usage.tsv`; the 27 DeepSeek agents were workers and reviewers, not
+      only subagents). The scoper's subtask list with a model per subtask
+      (R3) is the main trigger.
+      **Decided (Aaron, 2026-12-15):**
+  - New **scout** role: reads code and reports back. The lead verifies
+    only the claims it will act on. Aaron suspects verification will eat
+    the savings if the lead re-reads the same files; scout reports cite
+    `file:line` so a check is a targeted read. Treat as an experiment.
+  - Reviewers don't use subagents for now: reading the code themselves
+    may give a more independent perspective. Revisit in R6.
+  - L1's learning: Opus doesn't like delegating (reason unknown). The core
+    v2 experiment: does output quality drop significantly when cheap
+    models do most of the work under a frontier lead? Measure against the
+    cobrowser baseline (review findings per ticket, A7) and the spend
+    share above.
+  - The scoper's model assignments are **binding**. The lead hands each
+    subtask to its assigned model, and doing one itself needs an
+    escalation with a reason. The scoper is better placed to choose
+    models than the lead.
+- [x] **R5 "Never a fresh worker per round" isn't backed by data**
+      (`orchestrator.md:148`). There was no quality difference, and reused
+      workers auto-compacted in the middle of 6 of 11 fix rounds anyway
+      (A4). Direction: a rule for when to swap workers between rounds, plus
+      a standard notes file. Touches E4.
+      **Decided (Aaron, 2026-12-15):** a new lead session every review
+      round, always. No rotation rule, so it doesn't depend on measuring
+      Claude context (B3). Every lead keeps a notes file (decisions with
+      reasons, gate commands, lessons) that the next one reads.
+      *(Aaron, 2026-12-16:)* Not issue comments: too meta, nothing to do
+      with the issue itself. One append-only file per sub-issue next to the
+      run state, e.g. `.pi/notes/<N>.md`, excluded from git. Only one lead
+      works a sub-issue at a time, so there's one writer per file.
+- [ ] **R6 Reviews are accurate, but the brief narrows them and rules
+      conflict.** Missed bugs were outside the brief's "sharp edges" list
+      (`orchestrator.md:140`, A7). Rules that conflict:
+  - "Re-review nits even on PASS" (`reviewer.md:44`) versus packages exiting
+    on PASS (`packages.md:30`).
+  - "Same reviewer session every round" (`reviewer.md:49`) versus Aaron's
+    fresh-per-round ruling.
+
+  There's no severity rubric. "Contested" was used once in ~44 rounds, and
+  packages B and C never ran. Direction: treat sharp edges as a minimum,
+  have reviewers re-derive acceptance from the issue, split multiple
+  reviewers by focus, and pick one reuse policy. Touches F3, G1, G2, G5–G8.
+  **Decided so far (Aaron, 2026-12-15):**
+  - Try a new reviewer session every round. That needs a way for a new
+    reviewer to know the review history. v1 has none: it relied on the
+    same session remembering, and nothing tells a new reviewer to read
+    earlier review files or the lead's `Diverged:` comments. Designed in
+    G9.
+  - Everything else about review (what the brief covers, whole change
+    versus new range, severity) is deferred to G9, which blocks the
+    rewrite.
+  - One reviewer per round for now. Multi-reviewer work is a follow-up
+    (G2).
+  - Keep packages and expand them later (F3).
+  - Nits get fixed, but by a cheaper model in a new role, not the lead's
+    model. No extra review round just for nits. The role is purely
+    mechanical; name not chosen. Caveat: cobrowser's severity grades were
+    unreliable (Opus filed at least five real bugs as P3, A7 §2.6), so this
+    depends on G9's severity rubric.
+- [x] **R7 The escalation rules don't match what agents did.** No agent used
+      `NEEDS_HUMAN` for real; workers invented `DECISION`, `CONTRACT` and
+      `BOUNDARY` messages instead. About a page of rules
+      (`worker.md:16–18`, `reviewer.md:14`, `orchestrator.md:157`) exists
+      only to work around Paseo having no way to unsubscribe from notices
+      (A9). Direction: make the non-blocking signals official, fix
+      unsubscribe once in Paseo or Lunar, then delete the workaround rules.
+      Touches B4, I1, I2.
+      **Decided (Aaron, 2026-12-15):** unsubscribe (B4) is deferred to the
+      Lunar project, outside this skill. Until it lands, v2 keeps a
+      workaround for the notice loop.
+  - No official `DECISION:` message and no granular decision log. Scoping
+    ahead (R3) should remove most of cobrowser's `CONTRACT:` traffic,
+    which came partly from poorly scoped issues. At the end of its run, a
+    lead writes one comment on its issue summarizing its work and how it
+    diverged from the issue's implementation plan, so the reviewer can
+    take it into account. Not one comment per change, and not routed
+    through the orchestrator: it only matters to the reviewer.
+    `NEEDS_HUMAN` stays for "can't continue".
+  - Exception: a change to an interface another sub-issue depends on is
+    an escalation, not a comment. The scoper fixed that interface, and the
+    sibling lead won't read this issue.
+  - Feedback log (I1), as a trial: a standing DeepSeek "feedback
+    collector" agent. Any agent sends it a message with
+    `notifyOnFinish: false` (otherwise the R7 notice loop). It never
+    replies; it drops duplicates and appends the rest to one long-running
+    GitHub issue, which every host can reach (parallel writes to one file
+    on disk won't work). Agents need a stable way to find it (label or
+    title, not a hard-coded ID; see R1).
+  - The issue lives in a new **private** repo, e.g.
+    `aaronhall/paseo-orchestration-feedback`, because feedback names
+    private projects, paths and costs. To do: create the repo (not done
+    yet).
+- [x] **R8 The longest procedure, rebasing, never ran**
+      (`orchestrator.md:183–211`, A5). Orchestrators read the "When" rule as
+      optional, so 10 PRs merged behind main without the combined result
+      being tested. Every real conflict was in files both lanes only add to
+      (Cargo.lock, README tables). Direction: script the mechanical steps,
+      test the combined result before merging, name the add-only-files case,
+      and keep the stop for real behavior conflicts. Touches G4, L2.
+      **Decided (Aaron, 2026-12-16):**
+  - The pre-merge sync is mandatory and scripted: bring the branch up to
+    date with main, test the combined code, resolve add-only conflicts
+    mechanically, and stop on real behavior conflicts.
+  - **Merger** (renamed from rebaser) is its own role, with its model set
+    by the package (F3). Today's rebases were myopic: in practice the
+    worker that happened to trigger one did it (A5), although v1 already
+    specified a separate rebase session.
+  - Merger prompt: consider every issue the rebase affects, and ask those
+    issues' workers for input when the right path isn't clear. It messages
+    them directly, not through the orchestrator. The orchestrator gives it
+    the context: issue numbers, worker session IDs, and the landed-side
+    context v1 already gathers.
+  - **Merging waits for the wave by default** (Aaron, 2026-12-16):
+    nothing merges until every lane has finished, Aaron gives merge
+    permission, and then the merger runs for the whole wave. One merger
+    per wave: it decides the merge order and does any rebases.
+  - Merged lanes stay unarchived until the wave ends, so their sessions
+    and worktrees are there to ask. (v1 archives right after merge.
+    Messaging an archived agent revives it, per Paseo source, untested;
+    unknown whether archiving deletes the worktree.)
+- [x] **R9 Rules that can't be followed or never fired.** "Run gates in the
+      foreground" (`worker.md:51`) can't work under Claude's 10-minute Bash
+      limit, so every worker ran them in the background. Never used: Hosts
+      (`orchestrator.md:17`), Codex modes (`models.md:33`), REMOTE-STALL,
+      Contested. The same rules repeat across files: the notice-loop rule 4
+      times, "this turn ends in hand-off or NEEDS_HUMAN" 5 times. Setup is
+      re-asked every session, costing 12–56 minutes of waiting on Aaron
+      (A1). Direction: cut, deduplicate, and carry Setup answers forward
+      from the state file. Touches K2.
+      **Decided (Aaron, 2026-12-16):** clean all of this up in the rewrite,
+      in line with the v2 decisions. One rule's purpose survives: "run gates
+      in the foreground" existed so a worker's turn doesn't end mid-gate,
+      which fires a finish notice and wakes the orchestrator for nothing.
+      v2 keeps that goal with a gate-runner script (C4): it starts the suite
+      in the background, and a wait command blocks for under 10 minutes per
+      call, so the worker calls it repeatedly within one turn.
+- [x] **R10 Who writes briefs?** *(Added by Aaron, 2026-12-16.)* Under
+      the blind-manager rule, the orchestrator may not write briefs at all.
+      A worker needs only the issue number and other relevant context.
+      v1's orchestrator writes every brief by hand (`orchestrator.md:114–145`),
+      including scope tightening and the reviewer's "sharp edges", which
+      steered what reviewers covered (A7, G10). Lead's lean: the scoper's
+      issue is the brief, and a script fills in the mechanics (role file,
+      repo, branch, issue number, model from the package, IDs of related
+      sessions). Anything that steers review content moves to the scoper or
+      G9.
+      **Decided (Aaron, 2026-12-16):** the issue is the brief. The
+      orchestrator hands a worker its issue number and nothing else. The
+      only extras are mechanical and scripted: which role file to read,
+      and related session IDs for roles that need them (the merger).
+      Guidance on what reviewers should look at comes from the scoper's
+      issue body and the lead's end-of-run summary comment (R7).
+
+## B. Orchestrator context and continuity
+
+Claude orchestrators with auto-compact at 400k ran into real trouble, and
+400k is already far too much context for an orchestrator.
+
+- [ ] **B1** Cut what lands in the orchestrator's context (informed by A2):
+      quieter tool output, compact worker hand-offs, delegating sweeps to
+      subagents or scripts.
+- [ ] **B2** Smooth handoff of a live orchestration to a fresh orchestrator
+      session: the wave state file plus a handoff procedure, so a run never
+      depends on one session's context surviving.
+- [ ] **B3** Context measurement for Claude Code sessions.
+      `scripts/paseo-ctx-usage.py` only works for pi agents on the same host.
+- [ ] **B4** Let an agent unsubscribe from notifications about messages sent
+      to other agents' sessions, even if that means building it in Lunar
+      (Aaron's hard fork of Paseo, `macbook:~/projects/paseo`, remote `aaronhall/paseo-lunar`, for
+      changes plugins can't make).
+
+## C. Orchestrator tooling
+
+- [ ] **C1** Script the mechanical steps found in A1 (spawn, brief, relay,
+      sweep) so they're one call instead of many turns.
+- [ ] **C2** Faster spin-ups (informed by A1: where does the time go?).
+- [ ] **C3** Do workers and reviewers have the best tooling for their jobs?
+- [ ] **C4** Candidate scripts from A1/A2/A5/A9, roughly by payoff:
+      a heartbeat sweep that runs outside the model and wakes the
+      orchestrator only on action, a `wave-state` CLI, a brief renderer plus
+      a one-call "spawn this round" (briefs passed as file paths and
+      addressed by role, never by agent ID), a merge close-out script, a
+      gate runner with a host lock, and `rebase-check`.
+
+## D. Usage limits, scheduling, and run control
+
+- [ ] **D1** Add `paseo usage` to the global agent instructions
+      (`system-agents-md`) so every agent knows how to check subscription
+      usage. Depends on A8.
+- [ ] **D2** Record `paseo usage` in every heartbeat and write it to disk for
+      later analysis.
+- [ ] **D3** Alert the orchestrator when rate-limit usage reaches 95%.
+- [ ] **D4** Reliably pause and resume a whole orchestration, and individual
+      tickets.
+- [ ] **D5** Schedule orchestrations (overnight limits may be better). Set up
+      the schedule with a weak model when Claude limits are capped: it does
+      only mechanics, no important work.
+- [ ] **D6** Pre-flight: check system load and warn when it's high.
+- [ ] **D7** Make orchestrators resilient to network outages (probably a
+      global `AGENTS.md` change, not this skill).
+
+## E. Planning and ticket sizing
+
+cobrowser tickets were far too big; workers often hit auto-compact (see A3).
+
+- [ ] **E1** An initial planning and breakdown phase run by a strong model.
+- [ ] **E2** A ticket-sizing review as pre-flight before any worker launches.
+- [ ] **E3** Separate architecture reviews (before build, after build, or
+      both?).
+- [ ] **E4** Worker lifecycle: replace "never a fresh worker per round" with
+      a rotation rule, and make a per-round notes file standard (A4).
+
+## F. Model mix: use far more DeepSeek Flash 4.1
+
+- [ ] **F1** Well-researched notes on each model's capabilities, so
+      orchestrators and workers know when to pick which. *(Aaron,
+      2026-12-15:)* Build them from run data, like A6's analysis of what
+      DeepSeek did well and badly, in a form the scoper (R3) reads when it
+      assigns models. Caveat: some comparisons are thin. Opus versus Sonnet
+      couldn't be judged because model and task were confounded (A7, G7).
+- [ ] **F2** Decompose work so DeepSeek does most of the implementation and
+      Opus integrates and reviews. Research software-construction methods
+      that fit this.
+- [ ] **F3** Revisit the packages in `packages.md` (with A7 and F2).
+      *(Aaron, 2026-12-15:)* Keep them, and expand and define them
+      better. They were Aaron's single biggest time-saver: "Take a look at
+      #50, package A @xhigh for every lane in wave 1. Go" was usually all he
+      had to type. Follow-up after the baseline. Packages also own which
+      models may sign off a review (v1's "PASS from a model other than the
+      worker's" rule); it stays out of the prompts. Open question for it: how
+      packages fit with the scoper's binding model choices (R4). One
+      option: a package maps roles to models, the scoper picks a role per
+      subtask, and the package says which model fills it.
+- [ ] **F4** Fetch public benchmark results for a list of models Aaron
+      provides, as input to F1 alongside run data and Aaron's own
+      experience. (Aaron, 2026-12-15.)
+- [ ] **F5** Try a "don't overthink" system prompt on DeepSeek roles.
+      Source (Aaron, 2026-12-15):
+      https://x.com/CK2084/status/2132928172266270733. A third-party
+      benchmark of "DeepSeek-V4.1-Flash-1214" on 6 multi-turn agentic tasks
+      (BusinessMark Light), at high reasoning effort:
+  - Baseline: 99.44%, 6/6 pass, 39.6k output tokens per task (27.6k
+    thinking), 282 s per task.
+  - Low effort: 95.95%, 5/6 pass, 35.0k tokens, 126 s.
+  - High effort plus the prompt: 99.13%, 6/6 pass, 19.8k tokens (9.8k
+    thinking, −65%), 66.5 s (4.2× faster).
+  - The prompt, verbatim: "Minimize thinking tokens. Reason only as much
+    as necessary. Do not loop, re-evaluate correct ideas, or generate long
+    theoretical discussions. Prefer action and verification over endless
+    deliberation. Be concise in both thinking and final response."
+  - Caveats (unverified by us): 6 tasks; the low-effort and prompt arms
+    are one run each, the baseline a 3-run mean. Same model as ours: we
+    run `-1214` (Aaron, 2026-12-15). Worth an A/B on our own subtasks;
+    ties to F1 and the role prompts (G1).
+
+## G. Review quality
+
+Aaron no longer reviews code himself, so review is the last line of defense.
+
+- [ ] **G1** Rework `reviewer.md` prompting (it hasn't had a deliberate pass).
+      *(Aaron, 2026-12-15:)* Widen to better prompts for every role,
+      workers and reviewers first. Follow-up after the baseline.
+- [ ] **G2** For important tickets, multiple reviewers, each with a different
+      focus or persona. *(Aaron, 2026-12-15:)* An experiment plus research:
+      do role-play reviewers (adversarial, architecture) find more than one
+      generalist? Does focus really matter? Follow-up after the baseline.
+- [ ] **G3** Push reviewers to use subagents (with A6).
+- [ ] **G4** Rebase review: the new flow was never exercised (A5). Decide
+      whether to fold the rebase into the next review round when one is left,
+      and make the pre-merge "When" rule unambiguous.
+- [ ] **G5** Multiple reviewers split by lens (spec/acceptance, adversarial,
+      test adequacy by mutation), not by file (A7).
+- [ ] **G6** An attacker-side scout after each wave (A7: 4 P2s for $14).
+- [ ] **G7** A real Opus-versus-Sonnet A/B: twin blind r1 reviews on the same
+      head for 3–4 tickets (A7).
+- [ ] **G8** Resolve the review-loop contradictions: reviewer reuse policy,
+      whether nits are re-reviewed on PASS, and `Contested` (A9).
+- [ ] **G9** **Reviewer review. Blocks the rewrite (K).** A longer session
+      with a separate agent (Aaron, 2026-12-15). Covers:
+  - Review history for a new reviewer each round (R6): disk-based, like
+    an append-only log. Never proxied through the orchestrator.
+  - What the orchestrator's reviewer brief should cover. A good review
+    weighs the whole change, the issue's context, and the project's and
+    architecture's goals, not only a list of sharp edges (A7: coverage
+    followed the brief).
+  - Whole change versus new range only in fix rounds (A7: new-range
+    rounds never revisit round 1's misses).
+  - A severity rubric (A7 §2.6), which the nit-fixing role depends on.
+  - Overlaps G1 (reviewer prompt), G5 and G8.
+- [ ] **G10** Research how findings were classified (P1–P4, nits) in
+      cobrowser. Does classification need better prompting? The answer
+      feeds G9's severity rubric and the nit-fixing role's assignment and
+      prompt (R6). The A7 research agent can sort the review files' P3s by
+      category. Follow-up (Aaron, 2026-12-15). **Research done** by the A7
+      agent: `docs/orch-v2-research/reports/G10.md` (not verified by the
+      lead). Headlines:
+  - Briefs replaced `reviewer.md`'s scheme with "P1 (blocker), P2 (should
+    fix), P3 (nit)". Totals: 14 P1, 58 P2, 113 P3.
+  - Only 27 of 113 P3s (24%) were true nits. 40 were real behavior bugs
+    and 22 were spec gaps.
+  - Grading erred low: 16 P3s should have been P2 or higher. About 17 real
+    defects sat in uncounted "Notes" sections, and later rounds graded the
+    same kind of issue lower than round 1.
+  - Proposal: grade by consequence (P1, P2, P3, plus a new Nit tier), a
+    one-line consequence on every finding, and no grading lower in later
+    rounds.
+  - A no-review cheap nit-fixer is safe only for the Nit tier, with tooling
+    that stops it touching code. Missing tests can go to a cheap model if a
+    script confirms each test fails with the fix reverted.
+
+## H. Roles
+
+- [ ] **H1** Do we need other roles? Candidates from the items above:
+      planner (E1), sizer (E2), architect (E3), integrator (F2).
+      *(Aaron, 2026-12-15:)* Roles are model-agnostic, with a separate
+      role-to-model mapping Aaron maintains. Roles so far: orchestrator,
+      scoper (R3; covers planner and sizer), lead (the worker that owns a
+      sub-issue), scout (R4), implementer (a subagent doing one subtask),
+      reviewer, merger (R8; was rebaser), merge reviewer. G6's
+      "attacker-side scout" needs
+      a different name now that scout is taken. The rewrite (K) gives
+      each role its own `.md` file.
+
+## I. Feedback loop
+
+- [ ] **I1** A standing way for live orchestrators, workers, and reviewers to
+      report pain points, failure modes, and complaints, in a place we can
+      mine later (like the viceroy "complaint box" ticket, but built in).
+
+- [ ] **I2** Escalation protocol that matches behavior: keep `NEEDS_HUMAN`
+      for "can't continue", and bless non-blocking `DECISION:`, `CONTRACT:`,
+      and `BOUNDARY:` messages (A9).
+
+## J. Attribution in GitHub issues and docs
+
+- [ ] **J1** Authors always identify themselves by short Paseo session ID plus
+      a short model string. Is there a human-friendly encoding that agents can
+      decode back to the full session later?
+
+## K. The rewrite
+
+- [ ] **K1** Rewrite with Opus, using A–J.
+- [ ] **K2** Concision pass. `orchestrator.md` is getting very large, and
+      every line costs orchestrator context (B1).
+
+## Housekeeping (decided 2026-12-16)
+
+- `docs/` is committed to this public repo (Aaron's call, after weighing
+  that it names cobrowser and includes agent IDs, costs, fedora paths and
+  quotes of Aaron's messages).
+- The nine research agents (A1–A9) on fedora are kept, idle, for
+  follow-up questions. IDs are in `handoff-2026-12-15.md`. A7 already did
+  G10.
+- The research agents' scratch files were copied from fedora's `/tmp`
+  (tmpfs) to `fedora:~/orch-v2-research/scratch/` (33 MB).
+- Raw transcripts don't need a snapshot: fedora's Claude Code keeps them
+  for 100 years (settled by Aaron 2026-12-15).
+- `fedora:~/orch-v2-research` stays for now.
+
+## Loose ends (may already be done; verify)
+
+- [x] **L1** Encourage subagent use
+      ([session](paseo://h/srv_wp1eYAYtI-uO/agent/c6ae3682-42cd-4ae8-ad2b-a621e4c2b87a)).
+      `worker.md` gained a Subagents section in `d122832`; check whether that
+      session's ask goes further. Overlaps A6 and G3.
+- [x] **L2** Rebase changes: the rebase worker gets landed-side context, and
+      conflicted rebases get a review round on the r2 model (r1 if none)
+      ([session](paseo://h/srv_3WR84xDCP0QR/agent/3f357db7-317b-441c-b2d2-360dc311ae5f)).
+      Looks done in `abf8c6f`; confirm against cobrowser in A5.
+
+L1 and L2: Aaron has more context to add.

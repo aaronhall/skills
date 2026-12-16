@@ -1,0 +1,49 @@
+	- [ ] **==🔴 Major review/rewrite==**
+	      Context: major orchestration ran for the `cobrowser` project, probably still in progress. We have lots of good data from those sessions. We have token usage data on disk. We also have sessions from viceroy, but they were using older prompts (but probably mostly the same).
+		- [ ] Review actual orchestration sessions - that will strongly inform the rewrite
+		- [ ] Review existing prompts against orchestrator feedback.
+		- [ ] Incorporate feedback from workers on the viceroy "complaint box" ticket
+		- [ ] Review for concision (orchestrator.md is getting really big)
+		- [ ] Add `paseo usage` to global agent instructions for checking subscription usage
+			- orchestrators claiming they can't check claude usage - might be a fedora-side issue, might be missing prompts around `paseo usage`
+			- auto-check during heartbeat?
+		- [ ] **==🟡Tooling that we can add to assist the orchestrator?==**
+			- Spin-ups take a long time
+			- A lot of mechanical back and forth
+		- [ ] How can we minimize/manage context usage in the orchestrator (major issue with Claude orchestrators when autocompact is set to 400k - 400k is already ridiculous though for an orchestrator)
+			- [ ] We at least need a way for the orch to smoothly transition an active run to another agent
+		- [ ] Initial planning/breakdown phase with a strong model?
+			- [ ] Issue: cobrowser tickets were way too big - workers frequently hitting auto-compact
+		- [ ] Analyze new worker each round versus same worker and let it autocompact (quality and cost)
+		- [ ] Review new rebase strategy (cobrowser was first orchestration to use it - did we get any rebases?)
+		- [ ] How do we use ==🔴WAY MORE DEEPSEEK FLASH 4.1==
+			- [ ] Add good, well-researched prompting on agent capabilities so orchestrator/worker knows when to use them
+		- [ ] Are reviewers using subagents enough?
+		- [ ] Reliable way to pause and start the entire orchestration? Individual issues?
+			- [ ] Reliably scheduling orchestrations (might get better overnight usage limits; need to schedule with a weak agent when Claude limits are capped, so no important work, just mechanics like setting up the scheduler)
+			- [ ] Tool for orchestrator to subscribe to: notify on 95% rate limit usage?
+		- [ ] Some mechanism to let live orchestrators/workers/reviewers give feedback, complain, share painpoints, failure modes, etc.
+		- [ ] Other roles?
+		- [ ] Better review mechanics?
+			- [ ] Better prompting for reviewer.md? I don't remember doing this
+				-  I'm not reviewing code anymore so this is important
+			- [ ] For important tasks, multiple reviewers role playing or focusing on different aspects?
+			- [ ] Separate architecture reviews?
+			- [ ] Separate task sizing reviews as preflight?
+		- [ ] Do we have the best possible tooling set up for workers and reviewers to do their jobs well?
+		- [ ] Review model packages?
+			- [ ] If reviewer is better-prompted, is opus better than sonnet for package A?
+			- [ ] Can we find a way to decompose work so that deepseek is doing most of the implementation, and work is combined and reviewed by opus? Research software contstruction methods for this. 
+		- [ ] Need session context tool for claude code
+		- [ ] GH Issues/docs:
+			- [ ] Authors should always identify themselves by their shorted paseo session IDs + short model string (is there a smart way to encode this into a human-friendly string that can be decoded by agents later?)
+		- [ ] Preflight: check system load and warn when high
+- [ ]  Encourage subagent use ([session](paseo://h/srv_wp1eYAYtI-uO/agent/c6ae3682-42cd-4ae8-ad2b-a621e4c2b87a))
+- [ ] AGENTS.md - orchestrator needs to be resilient to network outage
+- [ ] Fix snyk issues ([session](paseo://h/srv_3WR84xDCP0QR/agent/3f357db7-317b-441c-b2d2-360dc311ae5f))
+- [ ] Rebase changes ([session](paseo://h/srv_3WR84xDCP0QR/agent/3f357db7-317b-441c-b2d2-360dc311ae5f))
+	- [ ] Rebase worker gets context
+	- [ ] Add review round (reviewer = r2 model, or r1 if no r2)
+- **From cobrowser orchestrations:**
+	- [ ] Always include `paseo usage` in heartbeats - good to have on disk for later analysis
+- [ ] Really need to figure out how to let agents unsubscribe from messages sent to other agent sessions, even if that means moving to Lunar
