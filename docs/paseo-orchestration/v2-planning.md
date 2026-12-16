@@ -26,6 +26,28 @@ renumber. Mark items done in place.
 **Blocks the rewrite:** the reviewer review (G9), in a longer session with
 a separate agent.
 
+## Status and next steps (2026-12-16)
+
+- **Decided:** R2–R5 and R7–R10 (R10 was added by Aaron). Decisions are
+  recorded under each topic. **Deferred:** R1 (run state and handoffs;
+  manual handoffs for now, with a checklist under R1) and the rest of R6
+  (folded into G9).
+- **Role files.** The skill's prompt files (`orchestrator.md`,
+  `worker.md`, …) are now called **role files**: each defines one role and
+  its constraints. Draft v2 role files are in
+  `docs/paseo-orchestration/roles/`, one per role plus `common.md` for the
+  rules every role shares. They're best guesses with `TODO (Aaron)` lines.
+  Aaron goes through each one individually. At the rewrite (K) they move
+  into `skills/paseo-orchestration/`, since the skill installs from there.
+  The v1 skill files are untouched.
+- **Separate sessions Aaron will run:** the reviewer review (G9, blocks
+  the rewrite; the draft `roles/reviewer.md` already has what's decided),
+  and how the scoper sizes work (R3).
+- **Then:** the rewrite (K), the items no R topic covers (step 4 above),
+  and the follow-ups (step 5).
+- **Open to-dos:** create the private feedback repo (R7);
+  `docs/orch-v2-research/all-agents.json` (see Housekeeping).
+
 **Headline goal (Aaron, 2026-12-15): push most of the work to cheap
 models.** Today that means DeepSeek Flash 4.1: about a hundredth of
 Claude's cost, and capable when handed concrete tasks. Target: DeepSeek
@@ -131,7 +153,9 @@ lead, but each cites its sources.
 Lead's review of the v1 skill (`abf8c6f`) against the section A evidence,
 2026-12-14. Talk through these in order. Record decisions under each topic.
 
-Working assumption (not yet confirmed): v2 still has to run real projects
+Working assumption (treated as confirmed: Aaron agreed to R2's
+scripts-for-routine-steps direction, which rests on it, 2026-12-15): v2
+still has to run real projects
 well before orchard exists, and every script we add is a draft spec for
 orchard. So when a step is mechanical, the default is to move it out of the
 prompt and into code.
@@ -287,6 +311,9 @@ prompt and into code.
     subtask to its assigned model, and doing one itself needs an
     escalation with a reason. The scoper is better placed to choose
     models than the lead.
+  - If an implementer fails the same subtask twice, the next step is the
+    lead's call (re-brief, split, or do it itself), stated in its summary
+    comment (Aaron, 2026-12-16).
 - [x] **R5 "Never a fresh worker per round" isn't backed by data**
       (`orchestrator.md:148`). There was no quality difference, and reused
       workers auto-compacted in the middle of 6 of 11 fix rounds anyway
@@ -326,7 +353,7 @@ prompt and into code.
   - Keep packages and expand them later (F3).
   - Nits get fixed, but by a cheaper model in a new role, not the lead's
     model. No extra review round just for nits. The role is purely
-    mechanical; name not chosen. Caveat: cobrowser's severity grades were
+    mechanical; name not chosen ("polisher" rejected as too opinionated). Caveat: cobrowser's severity grades were
     unreliable (Opus filed at least five real bugs as P3, A7 §2.6), so this
     depends on G9's severity rubric.
 - [x] **R7 The escalation rules don't match what agents did.** No agent used
@@ -385,7 +412,9 @@ prompt and into code.
   - **Merging waits for the wave by default** (Aaron, 2026-12-16):
     nothing merges until every lane has finished, Aaron gives merge
     permission, and then the merger runs for the whole wave. One merger
-    per wave: it decides the merge order and does any rebases.
+    per wave: it decides the merge order and does any rebases. The draft
+    `roles/merger.md` also has it press merge, lane by lane, after green
+    CI on the exact head SHA (lead's assumption, not confirmed).
   - Merged lanes stay unarchived until the wave ends, so their sessions
     and worktrees are there to ask. (v1 archives right after merge.
     Messaging an archived agent revives it, per Paseo source, untested;
@@ -543,6 +572,9 @@ Aaron no longer reviews code himself, so review is the last line of defense.
 - [ ] **G5** Multiple reviewers split by lens (spec/acceptance, adversarial,
       test adequacy by mutation), not by file (A7).
 - [ ] **G6** An attacker-side scout after each wave (A7: 4 P2s for $14).
+      *(Aaron, 2026-12-16:)* Left out of v2 for now. The cobrowser run
+      wasn't something Aaron set up. If it comes back, it needs a new name
+      ("scout" now means the code-reading role).
 - [ ] **G7** A real Opus-versus-Sonnet A/B: twin blind r1 reviews on the same
       head for 3–4 tickets (A7).
 - [ ] **G8** Resolve the review-loop contradictions: reviewer reuse policy,
@@ -598,10 +630,14 @@ Aaron no longer reviews code himself, so review is the last line of defense.
 - [ ] **I1** A standing way for live orchestrators, workers, and reviewers to
       report pain points, failure modes, and complaints, in a place we can
       mine later (like the viceroy "complaint box" ticket, but built in).
+      *Decided under R7:* a standing feedback-collector agent that logs to
+      an issue in a private repo.
 
 - [ ] **I2** Escalation protocol that matches behavior: keep `NEEDS_HUMAN`
       for "can't continue", and bless non-blocking `DECISION:`, `CONTRACT:`,
-      and `BOUNDARY:` messages (A9).
+      and `BOUNDARY:` messages (A9). *Superseded by R7:* no official
+      `DECISION:` message; the lead's end-of-run summary comment covers
+      divergences, and interface changes escalate.
 
 ## J. Attribution in GitHub issues and docs
 
@@ -619,7 +655,10 @@ Aaron no longer reviews code himself, so review is the last line of defense.
 
 - `docs/` is committed to this public repo (Aaron's call, after weighing
   that it names cobrowser and includes agent IDs, costs, fedora paths and
-  quotes of Aaron's messages).
+  quotes of Aaron's messages). Except
+  `docs/orch-v2-research/all-agents.json`: it lists all 946 agents on
+  fedora across ~24 projects, not just cobrowser, and nothing references
+  it. It's left untracked; Aaron will deal with it later.
 - The nine research agents (A1–A9) on fedora are kept, idle, for
   follow-up questions. IDs are in `handoff-2026-12-15.md`. A7 already did
   G10.

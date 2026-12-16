@@ -25,4 +25,4 @@ package Aaron assigns per wave (F3). No role file names a model.
 | `merge-reviewer.md` | Reviews a conflicted merge: did both sides' intent survive? |
 | `feedback-collector.md` | Receives lessons and complaints from any agent, drops duplicates, logs the rest to GitHub. Never replies. |
 
-TODO (Aaron): the attacker-side post-wave review (G6) needs a role and a name.
+The attacker-side post-wave review (G6) is left out of v2 for now.
