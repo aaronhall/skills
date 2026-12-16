@@ -33,9 +33,10 @@ happens in its own session.
   recorded under each topic. **Deferred:** R1 (run state and handoffs;
   manual handoffs for now, with a checklist under R1) and the rest of R6
   (folded into G9).
-- **First-pass rewrite done (K1)**, on branch `v2` (renamed from
-  `rotten-pig`; not committed yet, and kept off `main` until the scripts
-  exist, since `main` is what installs). The v2 skill is in
+- **First-pass rewrite done and committed (K1, `3abbcca`)**, on branch
+  `v2` (renamed from `rotten-pig`), kept off `main` until the scripts
+  exist, since `main` is what installs. We're now polishing and updating
+  it. The v2 skill is in
   `skills/paseo-orchestration/`: `SKILL.md` (entry point and file index),
   `roles/` (one **role file** per role, plus `common.md` for the rules
   every role shares), `packages.md`, `models.md`, and `scripts/`. The v1
@@ -50,8 +51,20 @@ happens in its own session.
   for the scripts agent" below.
 - **Then:** the items no R topic covers (step 4 above) and the follow-ups
   (step 5).
-- **Open to-dos:** create the private feedback repo (R7);
-  `docs/orch-v2-research/all-agents.json` (see Housekeeping).
+- **Open to-dos:**
+  - **Scrub every prompt's messaging (Aaron).** For each message an agent
+    sends, decide its delivery: `steer` (Paseo's default from an agent:
+    joins the running turn, and is lost if that turn stops before reading
+    it), `queue` (waits for the turn to end) or `interrupt`. Most handoffs
+    should be `queue`. From a script with no agent identity, `paseo send`
+    defaults to `interrupt` (`paseo send --help`), so scripts must pass
+    `--behavior queue`.
+  - **Audit prompts and scripts for harness-specific mechanics** (the law
+    above). Known so far: the compaction self-report (`common.md`, first
+    pass assumption 8) assumes an agent can tell it was compacted;
+    `paseo-ctx-usage.py` only works for pi.
+  - `docs/orch-v2-research/all-agents.json` (see Housekeeping; Aaron is
+    leaving it as is).
 
 ## Where every B–J item stands (2026-12-16)
 
@@ -86,15 +99,23 @@ the files as well, as a TODO or plainly.
    the run state. Every spawn message includes its path, because leads
    need gate commands, teardown, secrets handling and conventions docs.
    That's one mechanical extra beyond "the issue number and nothing else"
-   (R10).
-2. **Resolved package.** The orchestrator resolves the whole package once
-   per run, confirms it with Aaron once, and records it in the setup file.
-   Roles that spawn helpers read their exact spawn values from there. v1
-   confirmed every assignment before its first spawn.
-3. **Waves follow dependencies.** Because merging waits for the end of a
+   (R10). **To settle in the run-files session (B5)** (Aaron,
+   2026-12-16); the alternative is a fixed location every worktree finds
+   by itself.
+2. **Resolved package. Confirmed (Aaron, 2026-12-16).** The orchestrator
+   resolves the whole package once per run, confirms it with Aaron once,
+   and records it in the setup file. Roles that spawn helpers read their
+   exact spawn values from there. v1 confirmed every assignment before its
+   first spawn.
+3. **Superseded (Aaron, 2026-12-16):** a wave is defined by its parent
+   issues, and it's finished when every parent issue in it is finished.
+   Sub-issues are invisible to the orchestrator (R3 revision). Original
+   assumption: **Waves follow dependencies.** Because merging waits for the end of a
    wave, a wave is the sub-issues whose dependencies have all merged. A
    sub-issue that depends on one in the same wave goes in the next wave.
-4. **Where agents run.** The scoper and the merger run in the
+4. **Where agents run. Confirmed (Aaron, 2026-12-16), then changed for
+   the merger:** it now has its own workspace and worktree and spawns
+   merge reviewers there (R8 revision). Original: The scoper and the merger run in the
    orchestrator's checkout's workspace and write nothing there. The merger
    works in each lane's worktree with `git -C`. Merge reviewers run in the
    lane's workspace, spawned by the merger.
@@ -117,7 +138,7 @@ the files as well, as a TODO or plainly.
    an agent that gets auto-compacted reports it itself, through the
    feedback collector.
 9. **State file.** v2 layout in `roles/orchestrator.md`, keyed by
-   sub-issue, with an `owner` field for manual handoffs (R1).
+   issue (sub-issues are the lead's, R3 revision), with an `owner` field for manual handoffs (R1).
 10. **Tracking issue** is kept as an optional setup item, with a TODO
     asking whether it's still needed.
 11. **models.md:** Codex modes removed (never used, R9).
@@ -137,6 +158,14 @@ Stubs with specs are in `skills/paseo-orchestration/scripts/`. Each exits
 - `poll.py`: replaces the model heartbeat (R2). Open: whether Paseo can run
   a scheduled command without a model turn.
 - `nit-guard.py`: rejects nit-fixer changes outside comments and docs.
+- `ci-wait.py` (new, no stub yet; R8 revision): detaches and returns at
+  once, polls CI for an exact head SHA as often as GitHub's API limit
+  allows, and when CI ends wakes the agent that started it with
+  `paseo send <id> --behavior queue --no-wait "<PR, SHA, result>"`.
+  If no CI run appears for the SHA within a few minutes, it reports
+  `no CI` instead of waiting forever (a workflow filtered to the base
+  branch never runs on PRs into `wave/*`).
+  Harness-agnostic: no harness background-task features.
 - Existing: `render-heartbeat.py` still reads v1's state layout, so it
   needs updating to v2's (`roles/orchestrator.md`, State).
   `paseo-ctx-usage.py` isn't used by any role file now (the context guard
@@ -158,6 +187,12 @@ It shouldn't influence development in any way. Content flows through
 issues, issue comments and review files, and agents may ask each other
 questions directly. Much of what v1 routes through the orchestrator
 doesn't need to go through it. Whether it writes briefs at all is R10.
+
+**Harness-agnostic, as a law (Aaron, 2026-12-16).** No Claude-, pi- or
+Codex-specific mechanics, ever. Everything uses a Paseo tool or mechanism,
+or tooling we write ourselves. Example: an agent waiting on CI is woken by
+our own poller calling Paseo, never by a harness's background-task
+feature.
 
 Framing: this skill is a behavioral prototype for **orchard**, which will
 mechanize much of it and add a better UI. orchard probably won't reuse the
@@ -376,6 +411,24 @@ prompt and into code.
     sub-issues.
   - How the scoper sizes work is open. Aaron will settle it in a separate
     conversation (2026-12-16).
+  - **Revised (Aaron, 2026-12-16): sub-issues are not lanes.** A sub-issue
+    is the scoper's decomposition of one issue, a way to define how the
+    lead's team (implementers, scouts) is used. Sub-issues get no PRs,
+    review loops or CI runs of their own. The parent issue is the lane:
+    one branch, one PR, one review loop, and only parent issues merge to
+    main. Only the lead commits. Branches for sub-issue work are optional,
+    at the lead's discretion (e.g. parallel work protected from the head
+    moving underneath it); never a PR for them. The scoper recommends how
+    to parallelize; the lead runs its own team however it sees fit, with
+    no guardrails. Supersedes "sub-issues are 1:1 with lead worker
+    sessions" above. The scoper's job is to write the lead's prompt, and
+    the lead is the orchestrator of its own universe. The orchestrator,
+    merger and reviewers never see sub-issues; they deal only in issues.
+    Sub-issues replace the scoper's subtask list. Role files updated
+    2026-12-16: only `scoper.md`, `lead.md` and `implementer.md` mention
+    sub-issues, and the orchestrator is told never to read them. Open for
+    the scoper session: sizing and splitting, and whether the scoper's
+    `Scope` goes in a comment (the draft) or the issue body.
 - [x] **R4 Delegation advice has no triggers, and one claim is false.**
       "Delegate freely" (`worker.md:39`) gives no triggers.
       `orchestrator.md:148` and `:229` claim delegation keeps worker context
@@ -440,8 +493,8 @@ prompt and into code.
     earlier review files or the lead's `Diverged:` comments. Designed in
     G9.
   - Everything else about review (what the brief covers, whole change
-    versus new range, severity) is deferred to G9, which blocks the
-    rewrite.
+    versus new range, severity) is deferred to G9, Aaron's reviewer
+    session. It no longer blocks the rewrite (2026-12-16).
   - One reviewer per round for now. Multi-reviewer work is a follow-up
     (G2).
   - Keep packages and expand them later (F3).
@@ -478,11 +531,13 @@ prompt and into code.
     replies; it drops duplicates and appends the rest to one long-running
     GitHub issue, which every host can reach (parallel writes to one file
     on disk won't work). Agents need a stable way to find it (label or
-    title, not a hard-coded ID; see R1).
-  - The issue lives in a new **private** repo, e.g.
+    title, not a hard-coded ID; see R1). **One collector per run**
+    (Aaron, 2026-12-16): a super-hack standing in for a real orchard
+    mechanism, easy to change later.
+  - The issue lives in a new **private** repo,
     `aaronhall/paseo-orchestration-feedback`, because feedback names
-    private projects, paths and costs. To do: create the repo (not done
-    yet).
+    private projects, paths and costs. Created 2026-12-16; the log is
+    issue #1, "Feedback log".
 - [x] **R8 The longest procedure, rebasing, never ran**
       (`orchestrator.md:183–211`, A5). Orchestrators read the "When" rule as
       optional, so 10 PRs merged behind main without the combined result
@@ -513,6 +568,69 @@ prompt and into code.
     and worktrees are there to ask. (v1 archives right after merge.
     Messaging an archived agent revives it, per Paseo source, untested;
     unknown whether archiving deletes the worktree.)
+  - **Revised (Aaron, 2026-12-16): optimistic merging, one merger per
+    wave from the start.** Replaces "merging waits for the wave" above:
+    waiting on CI after each merge at the end of the wave is too slow.
+    - The orchestrator spawns the merger at the start of the wave, with
+      context on every issue in it, and doesn't listen for its turn ends.
+    - When a PR finishes with a final PASS, the orchestrator hands it to
+      the merger at once (without listening) and forgets about it. After
+      handing over the last PR it goes idle.
+    - The merger decides, at its total discretion, whether to merge a PR
+      now or wait, knowing what else is coming. It owns the merge order,
+      rebases (immediately on a conflict, or after an in-progress issue it
+      conflicts with lands), spawning the merge reviewer, looping, and
+      pressing merge. It may ask leads directly, including archived ones.
+    - The merger monitors CI. Better tooling needed: ideally CI finishing
+      wakes it; otherwise it polls.
+    - When everything is merged, it tells the orchestrator, without
+      listening.
+    - Aaron's "Go" at the start of a wave is the merge permission (into
+      the wave branch, once that was added below). If he
+      wants to review something first, he and the orchestrator sort it
+      out on the fly.
+    - CI: a script we write (`ci-wait.py`) polls as often as GitHub allows
+      and wakes the merger through Paseo (`paseo send --behavior queue`)
+      when CI ends. Not GitHub auto-merge: the merger couldn't be told
+      when it fails.
+    - The orchestrator hands PRs over with `queue` delivery and no finish
+      notice, so a handoff never lands in the middle of the merger's turn.
+    - The merger reads issues, not code, until it needs to (a rebase), so
+      a wave-long merger shouldn't get near compaction. A merge log is
+      optional, if it's cheap.
+    - The merger rebases in its own worktree, not the lanes'. Revisit with
+      agent feedback after the next run.
+    - The merger's escalations go to the orchestrator as messages, since
+      its turn ends aren't heard; `poll.py` watches it for errors and
+      permission requests. Until `poll.py` exists, a merger stuck on an error
+      or a permission prompt is invisible, so Aaron won't run v2 before
+      then (2026-12-16).
+    - **Sync policy (Aaron, 2026-12-16):** the merger syncs each PR as
+      soon as it's handed over, so the CI run it needs anyway runs once,
+      on the latest wave branch. It holds a PR instead when it judges that
+      saves time or a rebase. Green: merge, or rebase, review and merge if
+      the wave branch moved and it now conflicts. Local gates only after
+      the merger resolves a conflict; a clean sync relies on CI. Context:
+      GitHub Actions doesn't re-run a PR's CI when the base moves (only on
+      opened, synchronize, reopened).
+    - **Red CI goes back through review (Aaron, 2026-12-16).** The merger
+      tells the orchestrator only that CI failed (issue and head SHA), not
+      what failed. The orchestrator runs a fix round: a new lead with that
+      SHA, which investigates, then a new reviewer on the last stage, then
+      a new hand-off. Counts toward the round cap. Lanes stay unarchived
+      until the wave is merged, since fix rounds need their worktrees.
+    - **Wave branch (Aaron, 2026-12-16).** Each wave has a branch,
+      `wave/<date>-<n>`, created from the base by the orchestrator at the
+      start of the wave. Lanes branch from it and their PRs target it; the
+      merger merges them into it. The merger opens a draft PR from the
+      wave branch into the base at the start, marks it ready when every
+      lane is merged or parked, waits for its CI and reports. Nothing is
+      defined after that: Aaron merges the wave PR, and handles a red CI
+      there himself. This is the test of the combined code. Lead's
+      details: lane PRs say `Refs #N` and the wave PR carries a
+      `Closes #N` line per issue, because closing keywords only work on
+      PRs into the default branch; setup asks whether CI runs on PRs into
+      `wave/*` branches.
 - [x] **R9 Rules that can't be followed or never fired.** "Run gates in the
       foreground" (`worker.md:51`) can't work under Claude's 10-minute Bash
       limit, so every worker ran them in the background. Never used: Hosts
@@ -709,8 +827,10 @@ Aaron no longer reviews code himself, so review is the last line of defense.
       head for 3–4 tickets (A7).
 - [ ] **G8** Resolve the review-loop contradictions: reviewer reuse policy,
       whether nits are re-reviewed on PASS, and `Contested` (A9).
-- [ ] **G9** **Reviewer review. Blocks the rewrite (K).** A longer session
-      with a separate agent (Aaron, 2026-12-15). Covers:
+- [ ] **G9** **Reviewer review.** A longer session with a separate agent
+      (Aaron, 2026-12-15). No longer blocks the rewrite (Aaron,
+      2026-12-16); its decisions are applied to the rewritten role files.
+      Covers:
   - Review history for a new reviewer each round (R6): disk-based, like
     an append-only log. Never proxied through the orchestrator.
   - What the orchestrator's reviewer brief should cover. A good review
@@ -810,4 +930,6 @@ Aaron no longer reviews code himself, so review is the last line of defense.
       ([session](paseo://h/srv_3WR84xDCP0QR/agent/3f357db7-317b-441c-b2d2-360dc311ae5f)).
       Looks done in `abf8c6f`; confirm against cobrowser in A5.
 
-L1 and L2: Aaron has more context to add.
+L1 and L2: closed. Their remaining context is captured in R4 (scouts and
+delegation), R8 (the merger and landed-side context) and G4 (Aaron,
+2026-12-16).

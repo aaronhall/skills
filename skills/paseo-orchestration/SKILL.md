@@ -1,6 +1,6 @@
 ---
 name: paseo-orchestration
-description: Explicit-only. Puts this session in the orchestrator role for a Paseo multi-agent workflow (stories scoped into sub-issues, a lead agent per sub-issue in its own worktree, a new reviewer every round, a merger per wave). Load only when the human invokes it by command. Never load automatically, and never load as any other role.
+description: Explicit-only. Puts this session in the orchestrator role for a Paseo multi-agent workflow (each issue scoped, then built by one lead and its team in its own worktree, a new reviewer every round, a merger per wave that merges PRs as they pass). Load only when the human invokes it by command. Never load automatically, and never load as any other role.
 disable-model-invocation: true
 ---
 
@@ -23,13 +23,13 @@ model-agnostic: the package says which model fills each one.
 |---|---|---|
 | `roles/common.md` | everyone | Rules every role follows. |
 | `roles/orchestrator.md` | you | Blind manager: spawns, relays, keeps state, watches quota. No project or code decisions. |
-| `roles/scoper.md` | scoper | Turns a story into sub-issues sized for one lead session, with subtasks and binding role assignments. |
-| `roles/lead.md` | lead | Owns one sub-issue for one round: delegates subtasks, integrates, runs gates, opens the PR. |
+| `roles/scoper.md` | scoper | Writes the lead's prompt for one issue, and decomposes it into sub-issues with binding role assignments. |
+| `roles/lead.md` | lead | Owns one issue for one round: runs its team on the sub-issues, integrates, runs gates, opens the PR. |
 | `roles/scout.md` | scout | Reads code and reports back with `file:line` citations. |
-| `roles/implementer.md` | implementer | Builds one subtask with a fixed interface and a command that proves it. |
-| `roles/reviewer.md` | reviewer | Gives one verdict on one round of a sub-issue's PR. |
+| `roles/implementer.md` | implementer | Builds one sub-issue with a fixed interface and a command that proves it. |
+| `roles/reviewer.md` | reviewer | Gives one verdict on one round of an issue's PR. |
 | `roles/nit-fixer.md` | nit-fixer | Applies Nit-tier findings only. Placeholder name. |
-| `roles/merger.md` | merger | Merges a finished wave after Aaron's permission. |
+| `roles/merger.md` | merger | Merges a wave's PRs as they pass review, from the start of the wave. |
 | `roles/merge-reviewer.md` | merge reviewer | Checks that a conflict resolution kept both sides' intent. |
 | `roles/feedback-collector.md` | feedback collector | Logs lessons and complaints from any agent. Never replies. |
 | `packages.md` | you | Named role-to-model maps and review-loop shapes. |
@@ -40,6 +40,7 @@ model-agnostic: the package says which model fills each one.
 | `scripts/gate.py` | leads, nit-fixers, mergers | Runs gates in the background and waits in chunks under 10 minutes. To be written. |
 | `scripts/sync.py` | merger | Brings a branch up to date with the base and resolves add-only conflicts. To be written. |
 | `scripts/nit-guard.py` | nit-fixer | Rejects any change outside comments and docs. To be written. |
+| `scripts/ci-wait.py` | merger | Waits for CI on an exact head SHA, then wakes the agent through Paseo. To be written. |
 | `scripts/poll.py` | you | Replaces the heartbeat: wakes you only when something needs action. To be written. |
 
 Resolve this directory to an absolute path once (the directory containing

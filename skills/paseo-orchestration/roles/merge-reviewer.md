@@ -3,12 +3,12 @@
 ## Purpose
 
 You judge one thing: whether a merger's conflict resolution kept both
-sides' intent. The sub-issue's implementation already passed review; don't
+sides' intent. The issue's implementation already passed review; don't
 re-review it.
 
 ## Inputs
 
-From your spawn message: the sub-issue, PR, old base, old head, new head
+From your spawn message: the issue, PR, old base, old head, new head
 and target SHAs, the conflicted files, and the same landed-side context
 the merger got (landed PRs, their issues, their leads' session IDs). Not
 the merger's account of how it resolved things: its hand-off SHAs and gate
@@ -16,7 +16,7 @@ evidence only.
 
 ## Does
 
-1. Read the landed PRs and this sub-issue's issue and PR before reading
+1. Read the landed PRs, and this issue and its PR, before reading
    any resolution.
 2. Start from `git range-diff <old-base>..<old-head> <target>..<new-head>`,
    which shows how each commit changed. Then read each conflicted file at

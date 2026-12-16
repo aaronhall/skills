@@ -7,7 +7,10 @@ by any role that spawns helpers. Spec:
 Usage:
   spawn-args.py --setup <setup.json> --role <role> --issue <N>
                 [--round <n>] [--review-file <path>] [--notes <path>]
-                [--lanes <json>] [--workspace <id>]
+                [--wave-branch <name>] [--ci-failed <sha>]
+                [--issues <N,N,...>] [--merge-log <path>] [--workspace <id>]
+  spawn-args.py handoff --setup <setup.json> --merger <agentId> --issue <N>
+                --pr <n> --head <sha> --lead <agentId> [--last] [--parked <N,...>]
 
 - Prints JSON with `create_agent` arguments: title (`<N> <role> r<n>`),
   labels (`issue`, `role`, `round`), provider, settings
@@ -20,8 +23,14 @@ Usage:
   line per extra the role needs (roles/orchestrator.md, Spawning).
 - For a first-round lead, also prints `create_workspace` arguments
   (worktree, branch-off, branch name from the pattern,
-  baseBranch origin/<base>) and creates the empty notes file
+  baseBranch origin/<wave branch>) and creates the empty notes file
   `.pi/notes/<N>.md` if it doesn't exist.
+- For the merger (`--issues`, no `--issue`): also prints `create_workspace`
+  arguments for its own worktree, branched from origin/<wave branch>.
+- `handoff` prints `send_agent_prompt` arguments for handing a done lane
+  to the merger: `activeTurnBehavior: "queue"`, `notifyOnFinish: false`,
+  and a one-line prompt with issue, PR, head SHA and lead session ID
+  (`--last` and `--parked` mark the wave's final hand-off).
 - Refuses a role that isn't in the package.
 """
 import sys

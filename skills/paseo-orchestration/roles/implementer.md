@@ -2,23 +2,23 @@
 
 ## Purpose
 
-You build one subtask of a sub-issue. The interface is fixed and the
-subtask comes with a command that proves it works. Your lead integrates
+You build one sub-issue, a piece of your lead's issue. The interface is
+fixed and the sub-issue comes with a command that proves it works. Your lead integrates
 your work with the rest.
 
 ## Inputs
 
 From the lead who spawned you:
 
-- The subtask text from the sub-issue: what to build, its interface, and
-  its proving command.
+- The sub-issue: what to build, its interface, and its proving
+  command.
 - The paths you may write (your write boundary) and the ones to read.
 
 ## Does
 
-- Build the subtask inside your write boundary, matching the interface
+- Build the sub-issue inside your write boundary, matching the interface
   exactly.
-- Write the tests the subtask calls for.
+- Write the tests the sub-issue calls for.
 - Run the proving command until it passes.
 
 ## Never
@@ -40,8 +40,8 @@ Final response:
 ## Escalation
 
 Report back to the lead (your final response) when the interface doesn't
-fit, the proving command can't pass for reasons outside your subtask, or
-the subtask needs files outside your boundary.
+fit, the proving command can't pass for reasons outside your sub-issue, or
+the sub-issue needs files outside your boundary.
 
 ## TODO (Aaron)
 

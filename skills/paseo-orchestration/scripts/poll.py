@@ -10,7 +10,9 @@ do. Spec:
   uncommitted count, rebase in progress). Plus `paseo usage --json`
   (select by sourceId with summary: true).
 - Wake the orchestrator only when something needs it: an agent finished,
-  errored or needs permission and no notice arrived; no change across two
+  errored or needs permission and no notice arrived (always the case for
+  the merger, whose turns the orchestrator doesn't listen to); no change
+  across two
   polls (a possible stall); usage projected to cross the pause threshold
   before the next poll.
 - Open question: whether Paseo can run a scheduled command without a model

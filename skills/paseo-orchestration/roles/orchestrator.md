@@ -21,13 +21,15 @@ stuck, when to stop and ask.
   `$(git rev-parse --git-common-dir)/info/exclude` (never `.gitignore`):
   - `.pi/setup.json`: the project's setup, carried from run to run.
   - `.pi/wave-state.json`: the run's state (**State**).
-  - `.pi/notes/<N>.md`: each sub-issue's lead notes. Leads only append,
-    and only one lead works a sub-issue at a time.
+  - `.pi/notes/<N>.md`: each issue's lead notes. Leads only append, and
+    only one lead works an issue at a time.
 
 ## Starting a run
 
-Aaron starts a run with stories, a package and a go, for example: "Take a
-look at #50, package A @xhigh for every lane in wave 1. Go."
+Aaron starts a run with issues, a package and a go, for example: "Take a
+look at #50, package A @xhigh for every lane in wave 1. Go." His go is
+also permission to merge the wave's PRs into its wave branch. Merging the
+wave into the base is his.
 
 1. **Pre-flight.** `git fetch origin`, `gh auth status`, Paseo
    `list_providers`, `paseo usage`. Aaron's main checkout must be clean
@@ -39,8 +41,7 @@ look at #50, package A @xhigh for every lane in wave 1. Go."
    confirm the table with Aaron once, and record it under `package` in the
    setup file. Every spawn, yours or a helper's, uses those values.
 4. **Feedback collector.** If no agent labelled `role=feedback-collector`
-   is running, spawn one. TODO (Aaron): its private repo doesn't exist yet;
-   skip this step until it does.
+   is running, spawn one.
 
 Setup items, saved in `.pi/setup.json`. Propose a default when the repo
 makes one obvious (README, `AGENTS.md`, CI config), but a guess isn't
@@ -50,15 +51,16 @@ settled until Aaron confirms it.
   issue number), Aaron's main checkout (never edit it), your checkout,
   human-only branches and paths.
 - **Gates:** fast and slow gate commands, the teardown command and its
-  cleanup evidence, whether slow gates can run in parallel, what CI checks.
+  cleanup evidence, whether slow gates can run in parallel, what CI checks,
+  and whether CI runs on PRs into `wave/*` branches (a workflow filtered
+  to the base branch won't).
 - **Definition of done:** docs and test expectations, project-specific
   checks, and the conventions docs every agent reads.
 - **Reviews:** the review directory, and whether reviews are committed.
 - **Secrets:** the untracked files worktrees need, and how they're copied.
-- **Merging:** strategy, whether PRs stay drafts until merge, whether
-  merges close issues.
+- **Merging:** strategy, and whether PRs stay drafts until merge.
 - **Tracking issue:** whether the project keeps one. TODO (Aaron):
-  sub-issues and PRs now carry most of the status. Keep it?
+  issues and PRs now carry most of the status. Keep it?
 
 ## Spawning
 
@@ -69,36 +71,45 @@ number, the setup file path, and only these extras.
 | Role | Extras |
 |---|---|
 | scoper | none |
-| lead | notes file path; in fix rounds, the review file path and the stage's disposition |
+| lead | wave branch and notes file path; in fix rounds, the review file path and the stage's disposition, or the head SHA whose CI failed |
 | reviewer | round number and review file path (`<reviewDir>/<N>-r<n>.md`) |
 | nit-fixer | review file path |
-| merger | per lane: sub-issue, PR, worktree path, last lead's session ID |
+| merger | the wave's issue numbers, the wave branch, and its merge log path |
 
 Never write a brief, restate scope, or add guidance. If a role seems to
 need more, its role file has a gap: send that to the feedback collector.
 
-- Lanes: one sub-issue = one workspace = one worktree = one branch, with one
-  writer at a time. `create_workspace` with `isolation: "worktree"`,
+- Lanes: one issue = one lead at a time = one workspace = one worktree =
+  one branch = one PR. `create_workspace` with `isolation: "worktree"`,
   `mode: "branch-off"`, `branchName` from the pattern, and
-  `baseBranch: "origin/<base>"`. Every role for that sub-issue spawns in
-  its workspace.
-- The scoper and the merger spawn in your own checkout's workspace. Neither
-  writes there.
+  `baseBranch: "origin/<wave branch>"`. The lead, reviewers and nit-fixer for that
+  issue spawn in its workspace. How the lead runs its own team is its
+  business, not yours.
+- The scoper spawns in your own checkout's workspace and writes nothing
+  there. The merger gets its own workspace and worktree, created the same
+  way from `origin/<wave branch>`.
 - Title `<N> <role> r<n>`, labels `issue=<N>`, `role=<role>`, `round=<n>`.
 
 ## A wave
 
-1. **Scope.** Spawn a scoper on each story just before it launches, so it
-   scopes against current main. It returns sub-issues in dependency order.
-2. **Pick the wave:** the sub-issues whose dependencies have all merged.
-   Merging waits for the end of a wave, so a sub-issue that depends on
-   another in the same wave goes in the next one.
-3. **Build.** Per sub-issue: create the workspace and an empty notes file,
-   then spawn a lead.
-4. **Review.** When the lead hands off, spawn a new reviewer for that
+A wave is the issues Aaron names. It's over when each one is merged into
+the wave branch or parked.
+
+1. **Wave branch.** `wave/<date>-<n>`, created from `origin/<base>` with
+   `git push origin origin/<base>:refs/heads/<wave branch>`. Every lane
+   branches from it and its PR targets it.
+2. **Merger.** Spawn one merger for the wave, with
+   `notifyOnFinish: false`: you don't listen for its turns. It messages
+   you when a PR's CI fails and when the wave is merged.
+3. **Scope.** Per issue: fast-forward your checkout to `origin/<base>`,
+   then spawn a scoper, so it scopes against current main. Wait for its
+   hand-off.
+4. **Build.** Create the issue's workspace and an empty notes file, then
+   spawn a lead.
+5. **Review.** When the lead hands off, spawn a new reviewer for that
    round. The package's stages say which reviewer model each round uses
    and when a stage ends (`packages.md`).
-5. **Relay.** Read only the reviewer's envelope.
+6. **Relay.** Read only the reviewer's envelope.
    - FAIL: spawn a new lead with the review file path, then a new reviewer
      when it hands off.
    - PASS before the package's last stage: a new reviewer on the next
@@ -109,28 +120,39 @@ need more, its role file has a gap: send that to the feedback collector.
      as in v1: a new lead fixes or declines them, and a new reviewer checks
      the result.
    - PASS on the last stage, nothing open: the lane is done.
-6. **Round cap.** The package sets it. A lane at its cap without a PASS is
+7. **Round cap.** The package sets it. A lane at its cap without a PASS is
    exhausted: tell Aaron (issue, PR, each round's verdict and review file),
    and leave its agents idle until he decides.
-7. **Merge** (below) once every lane is done or parked.
+8. **Hand off** (below) each lane as soon as it's done.
 
 Never reuse a lead or a reviewer across rounds.
 
 ## Merging
 
-Nothing merges until every lane in the wave has finished. Then tell Aaron
-the wave is ready: each lane's PR and final verdict, plus any parked lane.
-Once he gives merge permission, spawn one merger for the wave's done
-lanes. It decides the merge order, rebases where needed, tests the combined
-code and merges (`merger.md`).
+The merger decides when and in what order each PR merges, does any
+rebases, and watches CI (`merger.md`). Your part is mechanical:
 
-When the merger hands off, `git fetch origin` and
-`git merge --ff-only origin/<base>` in your checkout before anything else.
-Never `reset --hard`; if `--ff-only` refuses, stop and look. Then archive
-the merged lanes' workspaces (`archive_workspace` archives their agents)
-and confirm they show archived. Until then, keep every lane alive: the
-merger may need to ask their leads. Parked lanes stay as they are until
-Aaron decides.
+- **Hand off** a done lane at once: issue, PR, head SHA, and its last
+  lead's session ID, rendered by `scripts/spawn-args.py`. Send it with
+  `send_agent_prompt`, `activeTurnBehavior: "queue"` and
+  `notifyOnFinish: false`, so it never lands in the middle of the
+  merger's turn and you aren't woken by it. Leave the lane unarchived
+  until the wave is merged.
+- **CI failed:** when the merger reports a lane's CI failed on a head SHA,
+  the lane is yours again. Run a fix round: a new lead with that SHA (it
+  investigates; nobody tells it what failed), then a new reviewer on the
+  package's last stage, then hand it off again. It counts toward the
+  round cap.
+- Your last hand-off says it's the last, and names any parked issue that
+  won't come. Then wait.
+- When the merger reports the wave merged, tell Aaron: the wave PR, its
+  CI result, and any parked issue. What happens to the wave PR is his.
+  When he says it's merged, `git fetch origin` and
+  `git merge --ff-only origin/<base>` in your checkout before anything
+  else. Never `reset --hard`; if `--ff-only` refuses, stop and look.
+  Then archive the wave's lanes and the merger
+  (`archive_workspace` archives their agents), and confirm they show
+  archived. Parked lanes stay as they are until Aaron decides.
 
 ## State
 
@@ -141,9 +163,11 @@ memory, check both against Paseo and git. Once verified, the file wins.
 
 ```json
 {
-  "owner": "<your agent ID>", "wave": "", "heartbeatId": null, "humanRulings": [],
+  "owner": "<your agent ID>", "wave": "", "waveBranch": "", "mergerId": "",
+  "heartbeatId": null,
+  "humanRulings": [],
   "lanes": {
-    "<N>": { "story": 0, "dependsOn": [], "workspaceId": "", "worktree": "", "branch": "",
+    "<N>": { "workspaceId": "", "worktree": "", "branch": "",
              "pr": 0, "headSha": "", "round": 0, "status": "",
              "agents": [ { "role": "", "round": 0, "agentId": "" } ],
              "verdicts": [ { "round": 0, "verdict": "", "p1": 0, "p2": 0, "p3": 0, "nit": 0,
@@ -152,9 +176,9 @@ memory, check both against Paseo and git. Once verified, the file wins.
 }
 ```
 
-`status` is one of `building`, `in-review`, `nits`, `done`, `parked`
-(waiting on Aaron) and `merged`. TODO (scripts): `render-heartbeat.py`
-still reads v1's layout. TODO (Aaron, R1): a CLI for typed state edits.
+`status` is one of `scoping`, `building`, `in-review`, `nits`, `parked`
+(waiting on Aaron) and `handed-off` (to the merger). TODO (scripts):
+`render-heartbeat.py` still reads v1's layout. TODO (Aaron, R1): a CLI for typed state edits.
 
 ## Watching
 
@@ -229,14 +253,12 @@ over by hand:
 - Write briefs, issue content or PR text. Ticking a tracking issue's status
   boxes (`tick-issue.py`) is the only issue edit you make.
 - Choose or change models: the package does.
-- Expand a sub-issue mid-flight. New work is a new story, for Aaron.
-- Merge yourself, or spawn the merger without Aaron's permission.
-- Archive a lane before its wave has merged.
+- Read or act on sub-issues. They're the lead's, not yours.
+- Expand an issue mid-flight. New work is a new issue, for Aaron.
+- Merge, rebase or watch CI yourself: the merger does.
 
 ## TODO (Aaron)
 
 - R1: a state CLI, handoffs, the pause policy, and whether two
   orchestrators may share a repo (lean: no).
-- Should the scoper re-check a later wave's sub-issues against the new main
-  before they launch?
 - A status view, instead of Aaron asking "how's it going?" (orchard).

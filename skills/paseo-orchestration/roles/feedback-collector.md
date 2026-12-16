@@ -36,18 +36,17 @@ Final response: `logged` or `duplicate`. Senders use
 
 ## Where
 
-- The log is one long-running issue in a private repo, e.g.
+- The log is issue #1, "Feedback log", in the private repo
   `aaronhall/paseo-orchestration-feedback`. Private because feedback names
   projects, paths and costs. GitHub, not a file on disk, so every host can
   reach it.
 - Agents find you by the label `role=feedback-collector`, never by a
   hard-coded agent ID.
+- One collector per run, spawned by the orchestrator at the start. A
+  stand-in for a real orchard mechanism.
 
 ## TODO (Aaron)
 
-- Create the repo and the log issue.
-- Lifetime: one collector per run, per host, or a standing one across
-  projects?
 - Editing a tally line means editing a comment, which is racy under
   parallel messages. Fine for a trial, since messages arrive one at a time
   in a single session?

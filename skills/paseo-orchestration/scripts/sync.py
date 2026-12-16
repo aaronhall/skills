@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Bring a lane's branch up to date with the base before merging.
+"""Bring a lane's branch up to date with the wave branch before merging.
 
 Status: stub. To be written (v2 planning R8). Used by the merger. Spec:
 
 Usage:
-  sync.py --worktree <path> --base origin/<base> [--setup <setup.json>]
+  sync.py --worktree <path> --base origin/<wave branch> [--setup <setup.json>]
 
 - `git fetch origin`. Record the old head, the old base
-  (`git merge-base <old-head> origin/<base>`) and the target.
+  (`git merge-base <old-head> <--base>`) and the target.
 - Classify with `git merge-tree --write-tree --name-only`: clean or
   conflicted, with the conflicted files.
 - Clean: rebase onto the target (headless: GIT_EDITOR=true).
