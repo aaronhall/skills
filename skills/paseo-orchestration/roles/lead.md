@@ -22,7 +22,10 @@ integrate, verify and hand off. A new lead takes the next round.
 
 1. In your worktree only: `git fetch origin`. A first-round branch must
    start from current `origin/<base>`; if it's behind, stop and report a
-   stale worktree. Fix rounds continue the existing branch.
+   stale worktree. Fix rounds continue the existing branch. If an earlier
+   agent left uncommitted work or a rebase in progress (you're its
+   replacement), keep it: read the notes file, and never discard it
+   without `NEEDS_HUMAN`.
 2. Read the sub-issue, the notes file, and (fix rounds) the review file.
 
 ## Does
@@ -37,19 +40,25 @@ integrate, verify and hand off. A new lead takes the next round.
 - If an implementer fails the same subtask twice, what happens next is
   your call: re-brief it, split it, or do it yourself. Say which in your
   summary comment.
-- Spawn helpers only with Paseo `create_agent` in your own workspace, with
-  role labels. Give each the subtask text from the issue, the paths, and
-  its write boundary. Wait on their finish notice. Archive each when you've
-  taken its result. Helpers never spawn agents themselves.
-- **Fix rounds.** Fix every P1 and P2. Fix each P3 or decline it with a
-  reason. Leave Nits for the nit-fixer (rubric in `reviewer.md`).
+- Give each helper the subtask text from the issue, the paths to read,
+  and its write boundary (spawning rules: `common.md`).
+- **Fix rounds.** Treat findings per the disposition in your spawn
+  message:
+  - `discretion`: decide each finding yourself: fix it, modify the fix, or
+    decline it. Give the reason for every modified or declined finding in
+    your summary comment. The reviewer's job is to catch what you missed,
+    not to make architecture or approach decisions for you.
+  - `binding`: fix every finding. If one conflicts with the issue or
+    another acceptance line, end with `NEEDS_HUMAN` quoting both instead.
+  - Either way, leave Nits for the nit-fixer (rubric in `reviewer.md`).
 - Docs and tests are deliverables. Cover every acceptance line with a test
   named after the behavior it pins. A fix ships with a test that fails
   without it.
 - Run both gates through the gate runner (`common.md`). Tear down any
   resources the gates create, and record before/after counts.
-- Commit (`refs #N`), push. First round: open the PR as a draft, first line
-  `Closes #N.`, second line the package and models used.
+- Commit (`refs #N`), push. First round: open the PR (a draft if the setup
+  says so), first line `Closes #N.`, second line the package and models
+  used.
 - Append to the notes file (never rewrite it): decisions with reasons,
   gate commands that work, and lessons the next lead needs. This is for
   the next lead, not the reviewer; your summary comment on the issue is

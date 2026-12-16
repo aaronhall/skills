@@ -23,8 +23,9 @@ renumber. Mark items done in place.
    overthink" prompt for DeepSeek (F5), and how findings were classified
    (G10).
 
-**Blocks the rewrite:** the reviewer review (G9), in a longer session with
-a separate agent.
+G9 (the reviewer review) was meant to block the rewrite. Aaron changed
+that on 2026-12-16: the first-pass rewrite goes ahead, and reviewer work
+happens in its own session.
 
 ## Status and next steps (2026-12-16)
 
@@ -32,21 +33,114 @@ a separate agent.
   recorded under each topic. **Deferred:** R1 (run state and handoffs;
   manual handoffs for now, with a checklist under R1) and the rest of R6
   (folded into G9).
-- **Role files.** The skill's prompt files (`orchestrator.md`,
-  `worker.md`, …) are now called **role files**: each defines one role and
-  its constraints. Draft v2 role files are in
-  `docs/paseo-orchestration/roles/`, one per role plus `common.md` for the
-  rules every role shares. They're best guesses with `TODO (Aaron)` lines.
-  Aaron goes through each one individually. At the rewrite (K) they move
-  into `skills/paseo-orchestration/`, since the skill installs from there.
-  The v1 skill files are untouched.
-- **Separate sessions Aaron will run:** the reviewer review (G9, blocks
-  the rewrite; the draft `roles/reviewer.md` already has what's decided),
-  and how the scoper sizes work (R3).
-- **Then:** the rewrite (K), the items no R topic covers (step 4 above),
-  and the follow-ups (step 5).
+- **First-pass rewrite done (K1)**, on branch `v2` (renamed from
+  `rotten-pig`; not committed yet, and kept off `main` until the scripts
+  exist, since `main` is what installs). The v2 skill is in
+  `skills/paseo-orchestration/`: `SKILL.md` (entry point and file index),
+  `roles/` (one **role file** per role, plus `common.md` for the rules
+  every role shares), `packages.md`, `models.md`, and `scripts/`. The v1
+  `orchestrator.md`, `worker.md` and `reviewer.md` are deleted (they're in
+  git history at `abf8c6f`). `roles/orchestrator.md` got the full cleanup:
+  about a third of v1's size. The other role files were only brought in
+  line with the decisions and `orchestrator.md`.
+- **Aaron's own sessions:** each role file one by one, the reviewer review
+  (G9), how the scoper sizes work (R3), and the run files' size, location
+  and context cost (B5, which includes where the setup file lives).
+- **Scripts:** another agent writes them. The to-do list is in "Scripts
+  for the scripts agent" below.
+- **Then:** the items no R topic covers (step 4 above) and the follow-ups
+  (step 5).
 - **Open to-dos:** create the private feedback repo (R7);
   `docs/orch-v2-research/all-agents.json` (see Housekeeping).
+
+## Where every B–J item stands (2026-12-16)
+
+The B–J items' own checkboxes weren't updated as R topics settled them.
+This is the map.
+
+- **Not discussed yet:** B3 (context measurement for Claude sessions;
+  R3 and R5 removed the need for it in the loop, but nobody decided to drop
+  it), C2 (faster spin-ups; A1 found agents start in 1–3 s), C3 (do
+  workers and reviewers have the best tooling?), D1 (`paseo usage` in the
+  global agent instructions, outside this skill), D2 (record usage at
+  every sweep, to disk), G7 (a real Opus-versus-Sonnet reviewer A/B).
+- **Decided under an R topic:** B1 (R2, R10), C1 and C4 (R2, scripts
+  stubbed), E1 and E2 (R3, the scoper), E4 (R5), F2 (R3, R4), G3 (R4: no
+  reviewer subagents for now), G4 (R8), H1 (roles), I1 and I2 (R7), L1 and
+  L2 (done).
+- **Deferred to a session or project:** B2, D3 and D4 (R1), B4 (Lunar
+  project), B5 (Aaron's run-files session), G5 and G8 (G9, Aaron's
+  reviewer session).
+- **After the baseline (steps 4 and 5):** D5, D6, D7, E3, J1; F1, F3, F4,
+  F5, G1, G2, G10 (G10's research is done).
+- **Left out for now:** G6.
+- **K:** K1 first pass done; K2 (concision) continues as Aaron reviews
+  each role file.
+
+## First-pass rewrite: the lead's assumptions (to confirm)
+
+Choices made in the rewrite that no discussion settled. Each is marked in
+the files as well, as a TODO or plainly.
+
+1. **Setup file.** Setup answers live in `.pi/setup.json`, separate from
+   the run state. Every spawn message includes its path, because leads
+   need gate commands, teardown, secrets handling and conventions docs.
+   That's one mechanical extra beyond "the issue number and nothing else"
+   (R10).
+2. **Resolved package.** The orchestrator resolves the whole package once
+   per run, confirms it with Aaron once, and records it in the setup file.
+   Roles that spawn helpers read their exact spawn values from there. v1
+   confirmed every assignment before its first spawn.
+3. **Waves follow dependencies.** Because merging waits for the end of a
+   wave, a wave is the sub-issues whose dependencies have all merged. A
+   sub-issue that depends on one in the same wave goes in the next wave.
+4. **Where agents run.** The scoper and the merger run in the
+   orchestrator's checkout's workspace and write nothing there. The merger
+   works in each lane's worktree with `git -C`. Merge reviewers run in the
+   lane's workspace, spawned by the merger.
+5. **P3s after a final PASS** follow v1 until G9 decides: a new lead fixes
+   or declines them, and a new reviewer checks the result.
+6. **Per-stage disposition: kept** (Aaron, 2026-12-16, reversing the
+   first pass). The first pass replaced it with a severity rule (always
+   fix P1 and P2), which would bind a frontier lead to a weaker reviewer's
+   design calls. `discretion` exists for packages like A, where the lead is
+   stronger than the reviewer: the reviewer catches what the lead missed
+   and doesn't make architecture or approach decisions. Defined in
+   `roles/lead.md`, set per stage in `packages.md`, and passed to fix-round
+   leads in the spawn message. `Contested` stays cut (R9); what a later
+   reviewer does with a declined finding is a G9 question.
+7. **Package defaults** for the new roles are guesses: scoper `opus`
+   xhigh; scout, implementer, nit-fixer and feedback collector `deepseek`
+   max; merger on the lead's model; merge reviewer on the last stage's
+   reviewer model. Packages A–C are otherwise v1's, translated to roles.
+8. **Compaction tripwire.** The orchestrator can't see Claude context, so
+   an agent that gets auto-compacted reports it itself, through the
+   feedback collector.
+9. **State file.** v2 layout in `roles/orchestrator.md`, keyed by
+   sub-issue, with an `owner` field for manual handoffs (R1).
+10. **Tracking issue** is kept as an optional setup item, with a TODO
+    asking whether it's still needed.
+11. **models.md:** Codex modes removed (never used, R9).
+
+## Scripts for the scripts agent
+
+Stubs with specs are in `skills/paseo-orchestration/scripts/`. Each exits
+"not implemented yet".
+
+- `gate.py`: background gate runner, `wait` in chunks under 10 minutes,
+  host lock for slow gates, a new log for every run, teardown evidence
+  (R9).
+- `sync.py`: pre-merge sync, add-only conflict resolution, a JSON report
+  with the landed-side context (R8).
+- `spawn-args.py`: renders the mechanical spawn message and Paseo
+  arguments, and creates notes files (R10).
+- `poll.py`: replaces the model heartbeat (R2). Open: whether Paseo can run
+  a scheduled command without a model turn.
+- `nit-guard.py`: rejects nit-fixer changes outside comments and docs.
+- Existing: `render-heartbeat.py` still reads v1's state layout, so it
+  needs updating to v2's (`roles/orchestrator.md`, State).
+  `paseo-ctx-usage.py` isn't used by any role file now (the context guard
+  is gone), only by `render-heartbeat.py`. `tick-issue.py` is unchanged.
 
 **Headline goal (Aaron, 2026-12-15): push most of the work to cheap
 models.** Today that means DeepSeek Flash 4.1: about a hundredth of
@@ -469,6 +563,42 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
       to other agents' sessions, even if that means building it in Lunar
       (Aaron's hard fork of Paseo, `macbook:~/projects/paseo`, remote `aaronhall/paseo-lunar`, for
       changes plugins can't make).
+- [ ] **B5** **Run files: size, location and context cost.** Its own
+      session with Aaron (added 2026-12-16). Aaron noticed the wave state
+      files have grown huge and suspects they feed the orchestrator's
+      context growth. What A2 measured (`A2.md`, table rows 1 and 5): the
+      biggest state-file cost was **writing** it, 164 hand-written Python
+      edits, about 70k tokens of the orchestrator's own output (~4.5% of
+      all growth). Full reads were occasional, not every sweep, despite
+      v1's instruction: quiet sweeps cost only 1.1–2.5k tokens each. One
+      full read cost 23.6k tokens; A2 proposed a `wave-state summary`
+      command printing only the live wave (~1–2k). Cover together:
+  - What the state file needs to hold, and how the orchestrator reads it
+    without loading all of it (for example a CLI that prints only what a
+    step needs; overlaps R1's `run.py` proposal).
+  - The setup file question (`↑52`/`↑54` in the 2026-12-16 session): the
+    first pass puts its path in every spawn message. Alternative: a fixed
+    location every worktree finds without being told, the repo's shared
+    git directory (`$(git rev-parse --git-common-dir)/paseo-orchestration/`),
+    which is never committed and survives archived worktrees. Same
+    question for the resolved package, the state file and the leads'
+    notes files.
+  - Overlaps R1 (state ownership, handoffs) and first-pass assumptions 1,
+    2 and 9 (Status section).
+  - **Measured 2026-12-16** (`fedora:~/projects/cobrowser/.pi/wave-state.json`
+    at the end of the run): 69.6 KB on disk, about 58k characters as
+    compact JSON, roughly 14.5k tokens per full read (estimated at 4
+    characters per token). Mostly history of finished work:
+    - `tickets`: 33 KB across 16 tickets, finished ones included (the
+      biggest were #34 parked, #5 archived, #26 merged). Inside them:
+      verdict history 7.7 KB, reviewer records 4.9 KB, hand-offs 3.1 KB,
+      notes 2.2 KB.
+    - Past waves' sections: `wave2b` 13.9 KB, `wave2a` 5.2 KB, `wave1`
+      1.1 KB.
+    - `humanRulings` 2 KB, `settings` 1.3 KB.
+    So most of a full read was history the next step didn't need. History
+    fits an append-only log (R1's `events.jsonl`) better than the current
+    state.
 
 ## C. Orchestrator tooling
 
@@ -647,7 +777,8 @@ Aaron no longer reviews code himself, so review is the last line of defense.
 
 ## K. The rewrite
 
-- [ ] **K1** Rewrite with Opus, using A–J.
+- [x] **K1** Rewrite with Opus, using A–J. First pass done 2026-12-16
+      (see Status).
 - [ ] **K2** Concision pass. `orchestrator.md` is getting very large, and
       every line costs orchestrator context (B1).
 

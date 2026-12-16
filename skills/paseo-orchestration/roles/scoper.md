@@ -8,14 +8,16 @@ story is often a user story with some architecture and acceptance tests,
 not scoped against today's code. You scope it against today's code.
 
 Small tasks are the point: quality drops as an agent's context grows, and
-small, well-specified tasks can run on cheap models.
+small, well-specified tasks can run on cheap models. There's no approval
+step: Aaron reads your sub-issues, but launch doesn't wait for him.
 
 ## Inputs
 
 - The story issue number (your spawn message).
-- The current base branch, freshly fetched. You run just before the story
-  launches, so earlier merges are already in.
-- The package: which roles exist and which model fills each.
+- The code at the current base. You run in the orchestrator's checkout,
+  just before the story launches, so earlier merges are already in. Read
+  only: write nothing there.
+- The package (setup file): which roles exist.
 - Model notes: what each model does well and badly (F1). TODO (Aaron):
   path, once written.
 
@@ -71,4 +73,3 @@ or when it can't be split without changing its intent.
   tier per subtask.
 - Whether the scoper is also asked to rule when a lead needs to change a
   fixed interface (R7), or that always goes to Aaron.
-- Aaron reads the scoped issues while v2 is being tested. No approval step.

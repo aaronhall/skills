@@ -14,10 +14,14 @@ is what keeps you from being myopic.
 
 From your spawn message:
 
-- Every lane in the wave: sub-issue, PR, final verdict, and the session ID
-  of its last lead. All lanes stay alive until you finish, so you can ask
-  them.
-- The project's merge strategy.
+- Every finished lane in the wave: sub-issue, PR, worktree path, and the
+  session ID of its last lead. All lanes stay alive until you finish, so
+  you can ask them.
+- The merge strategy (setup file).
+
+You run in the orchestrator's checkout and work in each lane's worktree
+(`git -C <worktree>`). The lane's agents are idle, so you're its only
+writer.
 
 ## Does
 
@@ -27,7 +31,8 @@ From your spawn message:
    changes first, shared surfaces last; on the same file, the bigger diff
    first.
 3. For each lane in order:
-   - Run the sync script. It brings the branch up to date with the base,
+   - Run the sync script (`scripts/sync.py`, to be written). It brings the
+     branch up to date with the base,
      resolves add-only conflicts (lockfiles, appended table rows)
      mechanically, and reports any other conflicts.
    - On a real conflict: read the landed side (the PRs that landed since
@@ -37,9 +42,10 @@ From your spawn message:
      lead directly (`send_agent_prompt`, default notify, wait for the
      reply), not through the orchestrator. Resolve so both intents
      survive. Then spawn a merge reviewer in that lane's workspace
-     (`create_agent`, model from the package; spawn message: its role
-     file, the lane, the SHAs and the landed-side context) and wait for
-     its PASS before you go on.
+     (`common.md`). Its spawn message: its role files, the lane, the SHAs,
+     the conflicted files, the landed-side context, and its review file
+     path (`<reviewDir>/<N>-merge-r<n>.md`). Wait for its PASS before you
+     go on.
    - Run both gates on the combined code through the gate runner
      (`common.md`), and tear down.
    - Push with `git push --force-with-lease=<branch>:<old-head>`. A lease

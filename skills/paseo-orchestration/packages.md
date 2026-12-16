@@ -1,71 +1,86 @@
-# Execution packages
+# Packages
 
-A package is a named worker + review pipeline the human assigns to a lane (one ticket) in a wave. It replaces the default loop shape in `orchestrator.md` (**Review loop and model pins**) for that lane: stages, round caps, how the worker treats findings, and the merge gate. Everything else in the playbook applies unchanged.
+A package maps roles to models and sets the shape of the review loop. Role
+files never name a model; packages do. Aaron assigns one per wave, for
+example "package A @xhigh for every lane in wave 1".
 
-- The human assigns a package per lane, or the default loop. Never pick one yourself, never carry an assignment forward from a previous wave.
-- Per-lane overrides ("B, but opus at high") are allowed. Record them on the ticket in the wave state file.
-- Model shorthands resolve through `models.md` at spawn time, with all four fields confirmed before each assignment's first spawn, as always. A thinking level written as a choice (`high | xhigh`) is an open question: ask the human per lane before spawning.
+- At the start of a run, the orchestrator resolves every role in the
+  package through `models.md`, confirms the table with Aaron once, and
+  records it under `package` in the setup file. Every spawn uses those
+  values.
+- A thinking level written as a choice (`high | xhigh`) is a question for
+  Aaron at that point.
+- Overrides ("A, but the lead at high") change the resolved table. TODO
+  (Aaron, F3): per-lane overrides.
+- Never carry a package forward to a new wave without Aaron saying so.
 
-## Terms
+## The review loop
 
-- **Stage**: one reviewer model's part of the pipeline. Every stage starts with a fresh reviewer session in the worker's workspace.
-- **`pass`**: the stage is one review round. The worker responds to it (fixes + `Diverged:`), and the stage is over. Nobody re-reviews those fixes inside the stage; the next stage covers them.
-- **`loop`**: review → worker responds → the same reviewer session re-reviews the new range, until the stage exits or hits its cap.
-- **Disposition**: how the worker treats a stage's findings.
-  - **`discretion`**: the worker decides per finding: apply, modify, or decline. Every modified or declined finding goes under `Diverged:` in the `Review from <reviewer-name>` PR comment, with the reason. Nothing is waived silently.
-  - **`binding`**: the worker applies every finding, blockers and P2+ alike. No `Diverged:` entries. If a finding contradicts the issue, the spec, or another Acceptance line, the worker neither applies nor declines it: it ends the turn with `NEEDS_HUMAN` quoting the finding and the conflict.
+- A **stage** is one reviewer model's part of the loop. Every round is a
+  new reviewer session.
+- A `pass` stage is one round. The next lead responds to it, and the next
+  stage covers those fixes.
+- A `loop` stage runs rounds until a PASS or the stage's cap. A stage at
+  its cap without a PASS is an exhausted loop (`roles/orchestrator.md`).
+- Rounds are numbered across the whole lane (r1, r2, …), not per stage.
+- Each stage sets a **disposition**, how the lead treats its findings
+  (defined in `roles/lead.md`). Use `discretion` when the reviewer is
+  weaker than the lead: its job is to catch what the lead missed, and a
+  frontier lead is never bound by a weaker model's design calls. Use
+  `binding` when the reviewer is at least as strong. Nits go to the
+  nit-fixer either way.
+- TODO (Aaron, G9): what a later reviewer does with a finding the lead
+  declined. v1's `Contested` section handled this; it was used once and is
+  cut (R9).
+- Sign-off: a lane is done only after a PASS on its last stage, and the
+  last stage's reviewer is always a different model from the lead.
+- TODO (Aaron, G9): whether the first round of each stage is blind (v1
+  withheld earlier verdicts from it).
 
-## Stage rules
+## Defaults for every package
 
-- Round numbers run across the whole ticket, not per stage: r1, r2, r3, … Review files stay `<review-dir>/<issue>-r<n>.md`, titles `<N> review r<n>`. Record each round's stage in the wave state file.
-- The first round of every stage covers the whole diff (base→head) and is a blind scour per `reviewer.md`, plan review included. For stage 2 onward, the brief withholds every earlier stage's verdicts and reports. Later rounds of a loop cover the new range only and reuse the stage's reviewer session.
-- Every relay to the worker names the disposition: "revise per `<file>`; disposition: discretion (apply, modify, or decline each finding; record modified/declined under `Diverged:`)" or "…; disposition: binding (apply every finding; NEEDS_HUMAN on a conflict with the issue or spec)". Plus "this turn ends in hand-off or NEEDS_HUMAN", as always.
-- Cross-stage dedupe works like blind-r2 dedupe: drop findings already fixed in an earlier stage; send only new findings, plus earlier fixes a later stage shows were done wrong. A finding the worker declined under discretion and a binding stage re-finds is binding now.
-- **Contested findings** (discretion stages): the reviewer re-verdicts each `Diverged:` item on its next round. If it accepts the decline, the finding is dropped. If it still disagrees, it moves the finding to a `Contested` section of its review file with its reasoning. Contested findings don't count toward `blockers`/`p2` or the verdict, and the reviewer adds `"contested":n` to its envelope. The worker's call stands.
-
-## Exit and merge gate
-
-- `pass` stage: exits once the worker has handed off its response to the single round, whatever the verdict.
-- `loop` + `binding`: exits on PASS with 0 blockers and 0 P2.
-- `loop` + `discretion`: exits on PASS (contested findings excluded).
-- A loop that hits its cap without exiting is an exhausted loop (`orchestrator.md`, **Human coordination**). The last round of the last stage asks for a slicing recommendation on FAIL.
-- Merge gate: the last stage has exited, its reviewer model differs from the worker's, both gates are green on the head SHA, and definition-of-done checks hold. If the head came from a `conflicted` rebase, a rebase-review PASS on that head SHA too (`orchestrator.md`, **Rebasing**).
-- Contested findings from any stage are listed for the human at merge time, with their review file paths. A contested **blocker** needs the human's explicit OK for that ticket even under blanket merge authorization.
-
-## Packages
-
-### A: Opus builds, Sonnet loop
+Unless a package says otherwise. TODO (Aaron, F3): these are the lead's
+best guesses.
 
 | Role | Model | Thinking |
 |---|---|---|
-| Worker | `opus` | `high \| xhigh` (ask) |
+| Scoper | `opus` | `xhigh` |
+| Scout | `deepseek` | `max` |
+| Implementer | `deepseek` | `max` |
+| Nit-fixer | `deepseek` | `max` |
+| Merger | the package's lead model | the lead's |
+| Merge reviewer | the package's last-stage reviewer model | that stage's |
+| Feedback collector | `deepseek` | `max` |
+
+## Packages
+
+TODO (Aaron, F3): expand and define these better. Only A ran in cobrowser.
+
+### A: Opus leads, Sonnet loop
+
+Lead: `opus`, `high | xhigh` (ask).
 
 | Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
 |---|---|---|---|---|---|---|
 | 1 | `loop` | `sonnet` | `xhigh` | `discretion` | 4 | r1–r4 |
 
-### B: Sonnet builds, DeepSeek pass, Opus loop
+### B: Sonnet leads, DeepSeek pass, Opus loop
 
-| Role | Model | Thinking |
-|---|---|---|
-| Worker | `sonnet` | `xhigh` |
+Lead: `sonnet`, `xhigh`.
 
 | Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
 |---|---|---|---|---|---|---|
 | 1 | `pass` | `deepseek` | `max` | `discretion` | 1 | r1 |
 | 2 | `loop` | `opus` | `xhigh` | `binding` | 3 | r2–r4 |
 
-### C: DeepSeek builds, Spark loop, Sonnet loop
+### C: DeepSeek leads, Spark loop, Sonnet loop
 
-| Role | Model | Thinking |
-|---|---|---|
-| Worker | `deepseek` | `max` |
+Lead: `deepseek`, `max`.
 
 | Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
 |---|---|---|---|---|---|---|
 | 1 | `loop` | `spark` | `xhigh` | `discretion` | 2 | r1–r2 |
 | 2 | `loop` | `sonnet` | `xhigh` | `binding` | 3 | r3–r5 |
 
-Stage round ranges are the maximum; a stage that exits early shifts the next stage's numbers down (C with spark passing on r1 puts sonnet at r2–r4).
-
-The worker's own subagent model (`worker.md`) is unchanged by a package unless the package says otherwise.
+Round ranges are maximums. A stage that exits early shifts the next
+stage's numbers down: C with Spark passing on r1 puts Sonnet at r2–r4.

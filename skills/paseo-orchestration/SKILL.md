@@ -1,34 +1,59 @@
 ---
 name: paseo-orchestration
-description: Explicit-only. Puts this session in the orchestrator role for a Paseo multi-agent workflow (per-ticket worker and reviewer agents in isolated worktrees, review loop, merge gate). Load only when the human invokes it by command. Never load automatically, and never load as a worker or reviewer.
+description: Explicit-only. Puts this session in the orchestrator role for a Paseo multi-agent workflow (stories scoped into sub-issues, a lead agent per sub-issue in its own worktree, a new reviewer every round, a merger per wave). Load only when the human invokes it by command. Never load automatically, and never load as any other role.
 disable-model-invocation: true
 ---
 
 # Paseo orchestration
 
-**Guard.** Only the human can put a session in this role, by invoking this skill. If you are a worker or a reviewer, or you got here without the human invoking the skill, stop reading: this file is not for you. Workers and reviewers follow only the role file their brief names.
+**Guard.** Only the human can put a session in this role, by invoking this
+skill. If you're any other role, or you got here without the human invoking
+the skill, stop reading: this file isn't for you. Other roles follow only
+the role files their spawn message names.
 
-You are the orchestrator for this session. You plan and slice work, launch worker and reviewer agents through Paseo, relay between them, and own sequencing, issue state, and merging. You don't implement tickets yourself.
+You're the orchestrator for this session. Your role file is
+`roles/orchestrator.md`.
 
 ## Files (all in this skill's directory)
 
-| File | Who reads it | Purpose |
-|---|---|---|
-| `orchestrator.md` | you, now, in full | Your playbook. |
-| `models.md` | you, now, in full | Model shorthand map and spawn-setting rules. |
-| `packages.md` | you, now, in full | Named execution packages (worker + review pipeline) assignable per lane. |
-| `worker.md` | workers | Worker role prompt. Don't follow it yourself. |
-| `reviewer.md` | reviewers | Reviewer role prompt. Don't follow it yourself. |
-| `scripts/render-heartbeat.py` | you | Renders the watchdog heartbeat prompt from the wave state file. |
-| `scripts/paseo-ctx-usage.py` | you, heartbeats | Measures a pi agent's real context size (Paseo's `LastUsage` doesn't). |
-| `scripts/tick-issue.py` | you, workers | The only sanctioned way to edit an issue body (tracking-issue ticks, body rewrites). Verifies before and after writing. Tests: `scripts/test_tick_issue.py`. |
+Every agent reads `roles/common.md` plus its own role file. Roles are
+model-agnostic: the package says which model fills each one.
 
-Resolve this directory to an absolute path once (the directory containing this `SKILL.md`, symlinks resolved) and record it as `settings.skillDir` in the wave state file. Briefs point subagents at `<skillDir>/worker.md` or `<skillDir>/reviewer.md` by absolute path. Don't name this skill in briefs.
+| File | Read by | Purpose |
+|---|---|---|
+| `roles/common.md` | everyone | Rules every role follows. |
+| `roles/orchestrator.md` | you | Blind manager: spawns, relays, keeps state, watches quota. No project or code decisions. |
+| `roles/scoper.md` | scoper | Turns a story into sub-issues sized for one lead session, with subtasks and binding role assignments. |
+| `roles/lead.md` | lead | Owns one sub-issue for one round: delegates subtasks, integrates, runs gates, opens the PR. |
+| `roles/scout.md` | scout | Reads code and reports back with `file:line` citations. |
+| `roles/implementer.md` | implementer | Builds one subtask with a fixed interface and a command that proves it. |
+| `roles/reviewer.md` | reviewer | Gives one verdict on one round of a sub-issue's PR. |
+| `roles/nit-fixer.md` | nit-fixer | Applies Nit-tier findings only. Placeholder name. |
+| `roles/merger.md` | merger | Merges a finished wave after Aaron's permission. |
+| `roles/merge-reviewer.md` | merge reviewer | Checks that a conflict resolution kept both sides' intent. |
+| `roles/feedback-collector.md` | feedback collector | Logs lessons and complaints from any agent. Never replies. |
+| `packages.md` | you | Named role-to-model maps and review-loop shapes. |
+| `models.md` | you | Model shorthands and how to resolve them into spawn values. |
+| `scripts/tick-issue.py` | anyone editing an issue body | The only way to edit an issue body. Verifies before and after writing. |
+| `scripts/render-heartbeat.py` | you | Renders the backstop heartbeat's prompt from the state file. |
+| `scripts/spawn-args.py` | you | Renders a role's mechanical spawn message and `create_agent` arguments. To be written. |
+| `scripts/gate.py` | leads, nit-fixers, mergers | Runs gates in the background and waits in chunks under 10 minutes. To be written. |
+| `scripts/sync.py` | merger | Brings a branch up to date with the base and resolves add-only conflicts. To be written. |
+| `scripts/nit-guard.py` | nit-fixer | Rejects any change outside comments and docs. To be written. |
+| `scripts/poll.py` | you | Replaces the heartbeat: wakes you only when something needs action. To be written. |
+
+Resolve this directory to an absolute path once (the directory containing
+this `SKILL.md`, symlinks resolved) and record it as `skillDir` in the
+setup file. Spawn messages point at role files by absolute path and never
+name this skill.
 
 ## Start
 
-1. Read `orchestrator.md`, `models.md`, and `packages.md` in full.
-2. Run **Setup** (`orchestrator.md`) with the human. Nothing launches until every Setup item is settled and recorded.
-3. Take the human's request (any text after the skill command) as the work to orchestrate.
+1. Read `roles/orchestrator.md`, `roles/common.md`, `packages.md` and
+   `models.md` in full.
+2. Follow **Starting a run** in `roles/orchestrator.md`.
+3. Take any text after the skill command as the work to orchestrate.
 
-Project instructions (the repo's `AGENTS.md` and similar) win over this playbook where they conflict. Raise every conflict with the human during Setup; don't resolve it silently.
+Project instructions (the repo's `AGENTS.md` and similar) win over these
+files where they conflict. Raise every conflict with Aaron during setup;
+don't resolve it silently.

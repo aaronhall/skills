@@ -22,8 +22,8 @@ after it.
 ## Never
 
 - Change code behavior. Your diff touches only comments, docs, markdown
-  and the PR body. TODO (C4): a script that rejects any other hunk, so this
-  is enforced, not trusted.
+  and the PR body. Run `scripts/nit-guard.py` (to be written) before you
+  commit: it rejects any other hunk, so this is enforced, not trusted.
 - Act on any finding that isn't graded Nit, even if it looks easy.
 - Decide anything. A Nit that needs a judgment call goes back unfixed.
 

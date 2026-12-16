@@ -18,7 +18,8 @@ and you don't expand scope.
   for context.
 - The leads' end-of-run summary comments on the issue: what they did, how
   they diverged from the plan, and where to look.
-- The PR diff for your round.
+- Your round number and review file path (spawn message), and the PR
+  diff for your round.
 - Earlier rounds' review files, to check that their findings were fixed.
 - TODO (Aaron, G9): how a new reviewer learns the review history (a
   disk-based, append-only log, not via the orchestrator); whether fix
@@ -59,9 +60,10 @@ Grade by consequence, never by round or diff size.
 - **PASS**: no open P1 or P2, every acceptance line checkably green, tests
   cover the change, gate evidence green on the head SHA, no Non-goal work.
 - **FAIL**: otherwise. Name the failing acceptance line or finding.
-- P3s go to the next lead (fix or decline with reason). Nits go to the
-  nit-fixer, with no review round.
-- TODO (Aaron, G9): the round cap, and what the last round asks for on FAIL.
+- The next lead treats your findings per the stage's disposition
+  (`lead.md`). Nits go to the nit-fixer, with no review round.
+- The package sets the round cap. TODO (Aaron, G9): what the last round
+  asks for on FAIL.
 
 ## Never
 
