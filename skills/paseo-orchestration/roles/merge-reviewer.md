@@ -18,8 +18,12 @@ evidence only.
 
 1. Read the landed PRs, and this issue and its PR, before reading
    any resolution.
-2. Start from `git range-diff <old-base>..<old-head> <target>..<new-head>`,
-   which shows how each commit changed. Then read each conflicted file at
+2. If the merger rebased, start from
+   `git range-diff <old-base>..<old-head> <target>..<new-head>`, which
+   shows how each commit changed. If it merged the wave branch in (the
+   new head is a merge commit whose parents are the old head and the
+   target), start from `git show --remerge-diff <new-head>`, which shows
+   only what the resolution changed. Then read each conflicted file at
    the new head against both sides.
 3. You may ask a landed lead what its change was for, directly, the same
    way the merger does.

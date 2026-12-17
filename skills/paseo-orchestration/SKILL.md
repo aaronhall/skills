@@ -34,14 +34,13 @@ model-agnostic: the package says which model fills each one.
 | `roles/feedback-collector.md` | feedback collector | Logs lessons and complaints from any agent. Never replies. |
 | `packages.md` | you | Named role-to-model maps and review-loop shapes. |
 | `models.md` | you | Model shorthands and how to resolve them into spawn values. |
+| `setup-schema.md` | you, scripts | The setup file's fields. A draft until the run-files session (B5). |
 | `scripts/tick-issue.py` | anyone editing an issue body | The only way to edit an issue body. Verifies before and after writing. |
-| `scripts/render-heartbeat.py` | you | Renders the backstop heartbeat's prompt from the state file. |
-| `scripts/spawn-args.py` | you | Renders a role's mechanical spawn message and `create_agent` arguments. To be written. |
-| `scripts/gate.py` | leads, nit-fixers, mergers | Runs gates in the background and waits in chunks under 10 minutes. To be written. |
-| `scripts/sync.py` | merger | Brings a branch up to date with the base and resolves add-only conflicts. To be written. |
-| `scripts/nit-guard.py` | nit-fixer | Rejects any change outside comments and docs. To be written. |
-| `scripts/ci-wait.py` | merger | Waits for CI on an exact head SHA, then wakes the agent through Paseo. To be written. |
-| `scripts/poll.py` | you | Replaces the heartbeat: wakes you only when something needs action. To be written. |
+| `scripts/spawn-args.py` | every role that spawns | Renders `create_workspace`, `create_agent` and hand-off arguments, with the model from the package. |
+| `scripts/poll.py` | you | Watches the wave in code and wakes you only when something needs action. Replaces the heartbeat. |
+| `scripts/gate.py` | leads, nit-fixers, mergers | Runs gates in the background, waits in chunks under 10 minutes, and takes turns on slow gates host-wide. |
+| `scripts/sync.py` | merger | Brings a lane's branch up to date with the wave branch, resolves add-only conflicts in docs and lockfiles, and reports the landed side. |
+| `scripts/ci-wait.py` | merger | Waits for CI on an exact head SHA in the background, then wakes the agent through Paseo. |
 
 Resolve this directory to an absolute path once (the directory containing
 this `SKILL.md`, symlinks resolved) and record it as `skillDir` in the

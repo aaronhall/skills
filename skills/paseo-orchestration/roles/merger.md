@@ -16,15 +16,19 @@ Aaron merges. Merging into the base is never yours.
 
 ## Inputs
 
-- At spawn: the wave's issue numbers, the wave branch, and your merge log
-  path.
+- At spawn: the wave's issue numbers, the wave branch, your merge log
+  path, and the orchestrator's agent ID. If a later message names a new
+  orchestrator, use that ID from then on, and never message the old one:
+  a message revives an archived agent.
 - Then one queued message per lane that passed review: issue, PR, head
   SHA, and its last lead's session ID. The last one says it's the last,
   and names any parked issue that won't come.
 
 Read issues, not code, until a rebase needs it. You work in your own
-worktree: check each PR's branch out there. You may message any lead in
-the wave, idle or still working.
+worktree. A lane's branch stays checked out in the lane's worktree, so
+check it out detached in yours: `git fetch origin` then
+`git checkout --detach origin/<branch>`. You may message any lead in the
+wave, idle or still working.
 
 Messages to the orchestrator: `send_agent_prompt` with
 `activeTurnBehavior: "queue"` and `notifyOnFinish: false`. It doesn't hear
@@ -44,32 +48,46 @@ your turn ends, so a message is the only way it learns anything from you.
    changes first, shared surfaces last; on the same file, the bigger diff
    first.
 3. To sync and merge a PR:
-   - Run the sync script (`scripts/sync.py`, to be written) against the
-     wave branch. It brings the PR's branch up to date, resolves add-only
-     conflicts (lockfiles, appended table rows) mechanically, and reports
-     any other conflicts.
-   - On a real conflict: read the landed side (the PRs that landed since
-     this branch's base, their issues, and the landed diff on the
-     overlapping files). Consider every issue the merge affects, not only
+   - Run `scripts/sync.py --worktree <your worktree> --base origin/<wave
+     branch> --branch <lane branch> --expect-head <handed head SHA>
+     --setup <setup file>`. It rebases the branch onto the wave branch
+     (or merges the wave branch in, when the lane has merge commits),
+     resolves add-only conflicts in prose docs, changelogs and
+     `Cargo.lock` mechanically, and prints one JSON report. Exit 0:
+     synced (`kind` `current`, `clean` or `resolved`). Exit 1: a real
+     conflict; your worktree is back as it was. Exit 2 or 3: escalate
+     with its `error`.
+   - On a real conflict: redo the sync by hand with the report's
+     `rebase_command` or `merge_command`. Read the landed side first:
+     `landed.prs` (the PRs that landed since this branch's base, and
+     their issues), and `landed.diff_command` for the landed diff on the
+     overlapping files. Consider every issue the merge affects, not only
      this one. When the right resolution isn't clear, ask the relevant
      lead directly (`send_agent_prompt`, default notify, wait for the
      reply), not through the orchestrator. Resolve so both intents
-     survive. Then spawn a merge reviewer in your workspace (`common.md`).
-     Its spawn message: its role files, the issue, the SHAs, the
-     conflicted files, the landed-side context, and its review file path
-     (`<reviewDir>/<N>-merge-r<n>.md`). Wait for its PASS before you go
-     on.
-   - If you resolved a conflict, run both gates on the combined code
-     through the gate runner (`common.md`), and tear down. A clean sync
-     relies on CI.
-   - Push with `git push --force-with-lease=<branch>:<old-head>`. A lease
-     failure means someone else pushed: escalate.
-   - Start `scripts/ci-wait.py` (to be written) for the exact head SHA and
-     end your turn. It wakes you through Paseo when CI ends. Never trust
-     "latest run green".
+     survive.
+   - After a conflict you resolved by hand: run both gates on the
+     combined code through the gate runner (`common.md`) and tear down.
+     Then spawn a merge reviewer in your workspace with `spawn-args.py
+     spawn --role merge-reviewer` (the report's SHAs, the conflicted
+     files, `--landed` per landed PR, and `--gate-log` per gate log), and
+     wait for its PASS before you go on. A sync that exited 0 relies on
+     CI.
+   - Push with the report's `push_command`
+     (`--force-with-lease=<branch>:<old head>`). A lease failure means
+     someone else pushed: escalate.
+   - Run `scripts/ci-wait.py start --setup <setup file> --pr <PR> --sha
+     <head SHA>` and end your turn. It wakes you with one `ci-wait:` line
+     when CI on that exact SHA ends: `green`, `red: <checks>`, `no CI`,
+     `timeout` or `error`. Never trust "latest run green".
+   - If the line says the PR head moved, the result is stale: fetch and
+     start over from the sync.
    - Red: tell the orchestrator `CI failed: #<N> <head SHA>`, nothing
      more. Don't diagnose it: the lane goes back through a fix round and
      review, and comes back to you as a new hand-off.
+   - Anything else but green (`no CI`, `timeout`, `error`) is not green:
+     tell the orchestrator `CI <result>: #<N> <head SHA>`, don't merge,
+     and hold the PR until it answers.
    - Green: merge into the wave branch if the PR still merges cleanly
      onto it; if the wave branch has moved and it now conflicts, rebase,
      review and merge as above. Mark the PR ready first if it's a draft.
@@ -78,8 +96,8 @@ your turn ends, so a message is the only way it learns anything from you.
    cheap.
 5. When every issue in the wave is merged or parked: drop parked issues'
    `Closes` lines from the wave PR, mark it ready, and wait for its CI on
-   the final head (`ci-wait.py`). Then tell the orchestrator: the wave PR
-   and its CI result, then one line per PR in merge order (PR, old head,
+   the final head (`ci-wait.py`, with the wave PR's number). Then tell
+   the orchestrator: the wave PR and its CI result, then one line per PR in merge order (PR, old head,
    merged head, conflicts or `none`, leads consulted, CI result), then
    cleanup evidence. No narrative. Your final response is the same. What
    happens to the wave PR after that is Aaron's.
@@ -88,7 +106,8 @@ your turn ends, so a message is the only way it learns anything from you.
 
 - Read code before a rebase needs it.
 - Add scope, refactor, or redesign to make two sides fit.
-- `git rebase --abort` without escalating.
+- `git rebase --abort` on a rebase you resolved by hand, without
+  escalating. (`sync.py` undoing its own attempt is fine.)
 - Merge a PR whose gates or CI aren't green on its final head SHA.
 - Merge the wave PR, or push to the base.
 

@@ -4,7 +4,7 @@ Every agent reads this file and its own role file. Role files don't repeat
 these rules.
 
 Your spawn message names the issue and the project's setup file
-(`.pi/setup.json`): repo, base branch, gate and teardown commands,
+(`.pi/paseo-orchestration/setup.json`): repo, base branch, gate and teardown commands,
 definition of done, conventions docs, secrets handling, the review
 directory, and the run's package with each role's resolved model.
 
@@ -29,13 +29,16 @@ directory, and the run's package with each role's resolved model.
 
 Roles that spawn agents (orchestrator, scoper, lead, merger):
 
-- Use Paseo MCP `create_agent`, in your own workspace unless your role file
-  says otherwise. Never spawn with the CLI: CLI-spawned agents send no
-  finish notices, and `paseo wait`, `paseo attach`, and `paseo run` or
-  `paseo send` without `--no-wait` hold your turn until killed.
-- Take the model, thinking level and mode from the role's entry under
-  `package` in the setup file. Check the `create_agent` response shows
-  them.
+- Render every spawn with `scripts/spawn-args.py spawn --setup <setup file>
+  --role <role> …` (its docstring lists each role's arguments) and pass its
+  `create_agent` JSON to Paseo MCP unchanged. Never write a spawn by hand:
+  the script takes the model, thinking level and mode from the package and
+  the labels and title from the role. Scouts and implementers get your
+  task text through `--task-file`. Check the `create_agent` response shows
+  the provider, model and thinking the script rendered.
+- Never spawn with the CLI: CLI-spawned agents send no finish notices, and
+  `paseo wait`, `paseo attach`, and `paseo run` or `paseo send` without
+  `--no-wait` hold your turn until killed.
 - Label every agent `issue=<N>` and `role=<role>`. Wait for its finish
   notice, and archive it once you've taken its result.
 - Helpers you spawn (scouts, implementers, merge reviewers) never spawn
@@ -44,12 +47,16 @@ Roles that spawn agents (orchestrator, scoper, lead, merger):
 ## Long-running commands
 
 - Test suites can run far longer than one tool call allows. Run gates
-  through the gate runner (`scripts/gate.py`, to be written): `start`
-  launches the suite in the background, and `wait` blocks for under 10
-  minutes and returns its status. Call `wait` again until it finishes, all
-  within one turn.
+  through the gate runner, `scripts/gate.py`:
+  `start --setup <setup file> --lane <N> --gate fast|slow` launches the
+  suite in the background and prints a run ID, and `wait --id <id>` blocks
+  for under 10 minutes and prints its status (exit 0 passed, 1 failed, 75
+  still running). Call `wait` again until it finishes, all within one
+  turn. `teardown --setup <setup file> --lane <N>` runs the teardown and
+  prints the cleanup evidence.
 - The gate runner takes turns on the host, so parallel lanes don't collide.
-  Never run a slow suite outside it.
+  Never run a slow suite outside it. If a gate hangs, `gate.py stop --id
+  <id>`; never kill its processes by hand.
 - Before calling a red gate a flake: rerun the failing test alone, rerun
   the full suite from fresh state, and check the host's load.
 
@@ -65,6 +72,8 @@ Roles that spawn agents (orchestrator, scoper, lead, merger):
   and after writing). On a non-zero exit, stop and escalate with its
   output.
 - Never force-push without `--force-with-lease`. Only the merger merges.
+- Never edit agent instruction files: `AGENTS.md`, `CLAUDE.md` and the
+  like, and this skill's files.
 
 ## Environment problems
 

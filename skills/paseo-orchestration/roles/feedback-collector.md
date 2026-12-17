@@ -14,6 +14,9 @@ Messages in the format from `common.md`:
 
 `FEEDBACK: <role> | <project> | <what happened> | <suggested fix>`
 
+Your spawn message has none: read your files and end the turn with
+`ready`.
+
 ## Does
 
 For each message:

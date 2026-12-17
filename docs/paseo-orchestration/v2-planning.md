@@ -47,8 +47,8 @@ happens in its own session.
 - **Aaron's own sessions:** each role file one by one, the reviewer review
   (G9), how the scoper sizes work (R3), and the run files' size, location
   and context cost (B5, which includes where the setup file lives).
-- **Scripts:** another agent writes them. The to-do list is in "Scripts
-  for the scripts agent" below.
+- **Scripts:** written, reviewed and live-checked (2026-12-16); see
+  "Scripts for the scripts agent" below.
 - **Then:** the items no R topic covers (step 4 above) and the follow-ups
   (step 5).
 - **Open to-dos:**
@@ -61,8 +61,7 @@ happens in its own session.
     `--behavior queue`.
   - **Audit prompts and scripts for harness-specific mechanics** (the law
     above). Known so far: the compaction self-report (`common.md`, first
-    pass assumption 8) assumes an agent can tell it was compacted;
-    `paseo-ctx-usage.py` only works for pi.
+    pass assumption 8) assumes an agent can tell it was compacted.
   - `docs/orch-v2-research/all-agents.json` (see Housekeeping; Aaron is
     leaving it as is).
 
@@ -145,31 +144,33 @@ the files as well, as a TODO or plainly.
 
 ## Scripts for the scripts agent
 
-Stubs with specs are in `skills/paseo-orchestration/scripts/`. Each exits
-"not implemented yet".
+**Done 2026-12-16** (uncommitted on `v2` until Aaron reviews). Each script
+was written by its own Opus agent, reviewed by a second, independent Opus
+agent, fixed by its author, and wired into the role files by the lead.
+Every script has 100% line and branch coverage, and each was checked live
+against the throwaway private repo `aaronhall/paseo-orch-scratch` and the
+real Paseo daemon (0.21.3). The setup-file fields they read are in
+`skills/paseo-orchestration/setup-schema.md` (a draft for B5).
 
-- `gate.py`: background gate runner, `wait` in chunks under 10 minutes,
-  host lock for slow gates, a new log for every run, teardown evidence
-  (R9).
-- `sync.py`: pre-merge sync, add-only conflict resolution, a JSON report
-  with the landed-side context (R8).
-- `spawn-args.py`: renders the mechanical spawn message and Paseo
-  arguments, and creates notes files (R10).
-- `poll.py`: replaces the model heartbeat (R2). Open: whether Paseo can run
-  a scheduled command without a model turn.
-- `nit-guard.py`: rejects nit-fixer changes outside comments and docs.
-- `ci-wait.py` (new, no stub yet; R8 revision): detaches and returns at
-  once, polls CI for an exact head SHA as often as GitHub's API limit
-  allows, and when CI ends wakes the agent that started it with
-  `paseo send <id> --behavior queue --no-wait "<PR, SHA, result>"`.
-  If no CI run appears for the SHA within a few minutes, it reports
-  `no CI` instead of waiting forever (a workflow filtered to the base
-  branch never runs on PRs into `wave/*`).
-  Harness-agnostic: no harness background-task features.
-- Existing: `render-heartbeat.py` still reads v1's state layout, so it
-  needs updating to v2's (`roles/orchestrator.md`, State).
-  `paseo-ctx-usage.py` isn't used by any role file now (the context guard
-  is gone), only by `render-heartbeat.py`. `tick-issue.py` is unchanged.
+- `spawn-args.py`: renders `create_workspace`, `create_agent` and
+  hand-off arguments for every role, helpers included (R10). Every role
+  that spawns uses it, so a model can only come from the package.
+- `poll.py`: replaces the heartbeat (R2). Paseo schedules can only prompt
+  a model, so it's a detached watcher that wakes the orchestrator with
+  `paseo send --behavior queue` only when something needs it. Never
+  messages an orchestrator that's archived or no longer `owner` (R1).
+- `gate.py`: background gate runner, host-wide slow lock (R9).
+- `nit-guard.py`: **parked** (Aaron, 2026-12-16) in
+  `docs/paseo-orchestration/parked/`, unwired. It guessed comment syntax
+  per file extension, and its reviewer found five ways past it. The
+  nit-fixer's diff now has no mechanical check; open.
+- `sync.py`: pre-merge sync (R8). Mechanical resolution only for prose
+  docs, changelogs and `Cargo.lock`; lanes with merge commits get a merge
+  instead of a rebase.
+- `ci-wait.py`: detached CI watcher on an exact SHA, waking the merger
+  through Paseo (R8).
+- `render-heartbeat.py` and `paseo-ctx-usage.py` are deleted (in git
+  history), along with their tests.
 
 **Headline goal (Aaron, 2026-12-15): push most of the work to cheap
 models.** Today that means DeepSeek Flash 4.1: about a hundredth of
