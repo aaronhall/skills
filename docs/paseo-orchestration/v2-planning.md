@@ -20,8 +20,8 @@ renumber. Mark items done in place.
 5. **Follow-ups Aaron flagged for after the baseline:** better prompts for
    every role (G1), the multi-reviewer experiment and research (G2),
    expanding the packages (F3), public benchmarks (F4), the "don't
-   overthink" prompt for DeepSeek (F5), and how findings were classified
-   (G10).
+   overthink" prompt for DeepSeek (F5), how findings were classified
+   (G10), and reading context out of the Claude Code harness (B3).
 
 G9 (the reviewer review) was meant to block the rewrite. Aaron changed
 that on 2026-12-16: the first-pass rewrite goes ahead, and reviewer work
@@ -35,8 +35,8 @@ happens in its own session.
   (folded into G9).
 - **First-pass rewrite done and committed (K1, `3abbcca`)**, on branch
   `v2` (renamed from `rotten-pig`), kept off `main` until the scripts
-  exist, since `main` is what installs. We're now polishing and updating
-  it. The v2 skill is in
+  exist; they now do, and Aaron decides when it merges, since `main` is
+  what installs. We're now polishing and updating it. The v2 skill is in
   `skills/paseo-orchestration/`: `SKILL.md` (entry point and file index),
   `roles/` (one **role file** per role, plus `common.md` for the rules
   every role shares), `packages.md`, `models.md`, and `scripts/`. The v1
@@ -51,6 +51,21 @@ happens in its own session.
   "Scripts for the scripts agent" below.
 - **Then:** the items no R topic covers (step 4 above) and the follow-ups
   (step 5).
+- **Before the first run (proposed by the lead, 2026-12-16; not yet
+  decided by Aaron):**
+  - The messaging scrub and the harness-specific audit (the two open
+    to-dos below).
+  - Turn the nit-fixer off for the first run: `nit-guard.py` is parked so
+    nothing checks its diff, there's no severity rubric until G9, and G10
+    found only 27 of 113 P3s were true nits. Until G9, nits take the
+    existing P3 path (a new lead fixes or declines, a new reviewer
+    checks).
+  - An end-to-end smoke run on the scratch repo
+    `aaronhall/paseo-orch-scratch`: two or three toy issues, cheap models,
+    one wave from scoper to the wave PR. Each script was live-checked on
+    its own; the whole flow has never run.
+  - When `v2` merges to `main` (`main` is what installs): Aaron will
+    decide.
 - **Open to-dos:**
   - **Scrub every prompt's messaging (Aaron).** For each message an agent
     sends, decide its delivery: `steer` (Paseo's default from an agent:
@@ -67,12 +82,11 @@ happens in its own session.
 
 ## Where every B–J item stands (2026-12-16)
 
-The B–J items' own checkboxes weren't updated as R topics settled them.
-This is the map.
+The B–J items' own checkboxes have now been updated for the ones R topics
+settled. This is the map.
 
-- **Not discussed yet:** B3 (context measurement for Claude sessions;
-  R3 and R5 removed the need for it in the loop, but nobody decided to drop
-  it), C2 (faster spin-ups; A1 found agents start in 1–3 s), C3 (do
+- **Not discussed yet:** C2 (reworded to the cost of a new session
+  getting oriented; A1 found agents start in 1–3 s), C3 (do
   workers and reviewers have the best tooling?), D1 (`paseo usage` in the
   global agent instructions, outside this skill), D2 (record usage at
   every sweep, to disk), G7 (a real Opus-versus-Sonnet reviewer A/B).
@@ -83,8 +97,8 @@ This is the map.
 - **Deferred to a session or project:** B2, D3 and D4 (R1), B4 (Lunar
   project), B5 (Aaron's run-files session), G5 and G8 (G9, Aaron's
   reviewer session).
-- **After the baseline (steps 4 and 5):** D5, D6, D7, E3, J1; F1, F3, F4,
-  F5, G1, G2, G10 (G10's research is done).
+- **After the baseline (steps 4 and 5):** D5, D6, D7, E3, J1; B3, F1, F3,
+  F4, F5, G1, G2, G10 (G10's research is done).
 - **Left out for now:** G6.
 - **K:** K1 first pass done; K2 (concision) continues as Aaron reviews
   each role file.
@@ -144,7 +158,7 @@ the files as well, as a TODO or plainly.
 
 ## Scripts for the scripts agent
 
-**Done 2026-12-16** (uncommitted on `v2` until Aaron reviews). Each script
+**Done 2026-12-16** (committed on `v2`, `9e61081` to `05aad11`). Each script
 was written by its own Opus agent, reviewed by a second, independent Opus
 agent, fixed by its author, and wired into the role files by the lead.
 Every script has 100% line and branch coverage, and each was checked live
@@ -605,7 +619,8 @@ prompt and into code.
       its turn ends aren't heard; `poll.py` watches it for errors and
       permission requests. Until `poll.py` exists, a merger stuck on an error
       or a permission prompt is invisible, so Aaron won't run v2 before
-      then (2026-12-16).
+      then (2026-12-16). `poll.py` now exists (commit `75111a7`), so this
+      blocker is cleared.
     - **Sync policy (Aaron, 2026-12-16):** the merger syncs each PR as
       soon as it's handed over, so the CI run it needs anyway runs once,
       on the latest wave branch. It holds a PR instead when it judges that
@@ -670,14 +685,24 @@ prompt and into code.
 Claude orchestrators with auto-compact at 400k ran into real trouble, and
 400k is already far too much context for an orchestrator.
 
-- [ ] **B1** Cut what lands in the orchestrator's context (informed by A2):
+- [x] **B1** Cut what lands in the orchestrator's context (informed by A2):
       quieter tool output, compact worker hand-offs, delegating sweeps to
-      subagents or scripts.
+      subagents or scripts. *(Settled by R2 and R10.)*
 - [ ] **B2** Smooth handoff of a live orchestration to a fresh orchestrator
       session: the wave state file plus a handoff procedure, so a run never
       depends on one session's context surviving.
 - [ ] **B3** Context measurement for Claude Code sessions.
-      `scripts/paseo-ctx-usage.py` only works for pi agents on the same host.
+      `scripts/paseo-ctx-usage.py` only worked for pi agents on the same
+      host, and is now deleted.
+      **Follow-up (Aaron, 2026-12-16):** revisit after the baseline and
+      find out how to read context out of the Claude Code harness. R3 and
+      R5 removed the need for it in the worker loop, but two things still
+      depend on it: R1's lean that the orchestrator proposes a handoff at a
+      context threshold (the orchestrator is a Claude session), and
+      first-pass assumption 8, whose compaction self-report assumes an
+      agent can tell it was compacted. A measurement would replace that
+      self-report. To stay harness-agnostic, it has to come through Paseo
+      or our own tooling.
 - [ ] **B4** Let an agent unsubscribe from notifications about messages sent
       to other agents' sessions, even if that means building it in Lunar
       (Aaron's hard fork of Paseo, `macbook:~/projects/paseo`, remote `aaronhall/paseo-lunar`, for
@@ -721,16 +746,21 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
 
 ## C. Orchestrator tooling
 
-- [ ] **C1** Script the mechanical steps found in A1 (spawn, brief, relay,
-      sweep) so they're one call instead of many turns.
-- [ ] **C2** Faster spin-ups (informed by A1: where does the time go?).
+- [x] **C1** Script the mechanical steps found in A1 (spawn, brief, relay,
+      sweep) so they're one call instead of many turns. *(Settled by R2.)*
+- [ ] **C2** Cut the cost of a new session getting oriented. *(Reworded
+      by Aaron, 2026-12-16; was "faster spin-ups".)* A1 found agents start
+      in 1–3 s, so latency isn't the problem. But a new session costs about
+      $1–2 to get oriented (A4), and v2 starts a new lead and a new reviewer
+      every round (R5, R6), so that cost multiplies. The leads' notes file
+      (R5) is the only thing aimed at it today.
 - [ ] **C3** Do workers and reviewers have the best tooling for their jobs?
-- [ ] **C4** Candidate scripts from A1/A2/A5/A9, roughly by payoff:
+- [x] **C4** Candidate scripts from A1/A2/A5/A9, roughly by payoff:
       a heartbeat sweep that runs outside the model and wakes the
       orchestrator only on action, a `wave-state` CLI, a brief renderer plus
       a one-call "spawn this round" (briefs passed as file paths and
       addressed by role, never by agent ID), a merge close-out script, a
-      gate runner with a host lock, and `rebase-check`.
+      gate runner with a host lock, and `rebase-check`. *(Settled by R2.)*
 
 ## D. Usage limits, scheduling, and run control
 
@@ -753,12 +783,15 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
 
 cobrowser tickets were far too big; workers often hit auto-compact (see A3).
 
-- [ ] **E1** An initial planning and breakdown phase run by a strong model.
-- [ ] **E2** A ticket-sizing review as pre-flight before any worker launches.
+- [x] **E1** An initial planning and breakdown phase run by a strong model.
+      *(Settled by R3.)*
+- [x] **E2** A ticket-sizing review as pre-flight before any worker launches.
+      *(Settled by R3.)*
 - [ ] **E3** Separate architecture reviews (before build, after build, or
       both?).
-- [ ] **E4** Worker lifecycle: replace "never a fresh worker per round" with
+- [x] **E4** Worker lifecycle: replace "never a fresh worker per round" with
       a rotation rule, and make a per-round notes file standard (A4).
+      *(Settled by R5.)*
 
 ## F. Model mix: use far more DeepSeek Flash 4.1
 
@@ -768,9 +801,9 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
       DeepSeek did well and badly, in a form the scoper (R3) reads when it
       assigns models. Caveat: some comparisons are thin. Opus versus Sonnet
       couldn't be judged because model and task were confounded (A7, G7).
-- [ ] **F2** Decompose work so DeepSeek does most of the implementation and
+- [x] **F2** Decompose work so DeepSeek does most of the implementation and
       Opus integrates and reviews. Research software-construction methods
-      that fit this.
+      that fit this. *(Settled by R3 and R4.)*
 - [ ] **F3** Revisit the packages in `packages.md` (with A7 and F2).
       *(Aaron, 2026-12-15:)* Keep them, and expand and define them
       better. They were Aaron's single biggest time-saver: "Take a look at
@@ -814,10 +847,11 @@ Aaron no longer reviews code himself, so review is the last line of defense.
       focus or persona. *(Aaron, 2026-12-15:)* An experiment plus research:
       do role-play reviewers (adversarial, architecture) find more than one
       generalist? Does focus really matter? Follow-up after the baseline.
-- [ ] **G3** Push reviewers to use subagents (with A6).
-- [ ] **G4** Rebase review: the new flow was never exercised (A5). Decide
+- [x] **G3** Push reviewers to use subagents (with A6). *(Settled by R4:
+      no reviewer subagents for now.)*
+- [x] **G4** Rebase review: the new flow was never exercised (A5). Decide
       whether to fold the rebase into the next review round when one is left,
-      and make the pre-merge "When" rule unambiguous.
+      and make the pre-merge "When" rule unambiguous. *(Settled by R8.)*
 - [ ] **G5** Multiple reviewers split by lens (spec/acceptance, adversarial,
       test adequacy by mutation), not by file (A7).
 - [ ] **G6** An attacker-side scout after each wave (A7: 4 P2s for $14).
@@ -865,7 +899,7 @@ Aaron no longer reviews code himself, so review is the last line of defense.
 
 ## H. Roles
 
-- [ ] **H1** Do we need other roles? Candidates from the items above:
+- [x] **H1** Do we need other roles? Candidates from the items above:
       planner (E1), sizer (E2), architect (E3), integrator (F2).
       *(Aaron, 2026-12-15:)* Roles are model-agnostic, with a separate
       role-to-model mapping Aaron maintains. Roles so far: orchestrator,
@@ -874,17 +908,17 @@ Aaron no longer reviews code himself, so review is the last line of defense.
       reviewer, merger (R8; was rebaser), merge reviewer. G6's
       "attacker-side scout" needs
       a different name now that scout is taken. The rewrite (K) gives
-      each role its own `.md` file.
+      each role its own `.md` file. *(Settled by R3, R4 and R8.)*
 
 ## I. Feedback loop
 
-- [ ] **I1** A standing way for live orchestrators, workers, and reviewers to
+- [x] **I1** A standing way for live orchestrators, workers, and reviewers to
       report pain points, failure modes, and complaints, in a place we can
       mine later (like the viceroy "complaint box" ticket, but built in).
       *Decided under R7:* a standing feedback-collector agent that logs to
       an issue in a private repo.
 
-- [ ] **I2** Escalation protocol that matches behavior: keep `NEEDS_HUMAN`
+- [x] **I2** Escalation protocol that matches behavior: keep `NEEDS_HUMAN`
       for "can't continue", and bless non-blocking `DECISION:`, `CONTRACT:`,
       and `BOUNDARY:` messages (A9). *Superseded by R7:* no official
       `DECISION:` message; the lead's end-of-run summary comment covers
