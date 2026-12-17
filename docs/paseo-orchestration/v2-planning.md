@@ -244,8 +244,10 @@ happens in its own session.
     prompting was removed; build something that detects a stuck agent and
     makes it actionable. `poll.py` already reports possible stalls (no
     change in a lane's state, agents or git for `--stall-after`) and
-    agents that went idle without a finish notice; the orchestrator no
-    longer has instructions for either.
+    agents that went idle without reporting; the orchestrator no longer
+    has instructions for either. What the orchestrator should do with
+    those findings meanwhile (e.g. pass them to Aaron as they are) is
+    deferred too (Aaron, 2026-12-17).
   - `docs/orch-v2-research/all-agents.json` (see Housekeeping; Aaron is
     leaving it as is).
 
