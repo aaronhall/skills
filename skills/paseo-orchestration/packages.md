@@ -27,8 +27,8 @@ example "package A @xhigh for every lane in wave 1".
   (defined in `roles/lead.md`). Use `discretion` when the reviewer is
   weaker than the lead: its job is to catch what the lead missed, and a
   frontier lead is never bound by a weaker model's design calls. Use
-  `binding` when the reviewer is at least as strong. Nits go to the
-  nit-fixer either way.
+  `binding` when the reviewer is at least as strong. The lead fixes Nits
+  either way.
 - TODO (Aaron, G9): what a later reviewer does with a finding the lead
   declined. v1's `Contested` section handled this; it was used once and is
   cut (R9).
@@ -47,7 +47,6 @@ best guesses.
 | Scoper | `opus` | `xhigh` |
 | Scout | `deepseek` | `high` |
 | Implementer | `deepseek` | `high` |
-| Nit-fixer | `deepseek` | `high` |
 | Merger | the package's lead model | the lead's |
 | Merge reviewer | the package's last-stage reviewer model | that stage's |
 | Feedback collector | `deepseek` | `high` |

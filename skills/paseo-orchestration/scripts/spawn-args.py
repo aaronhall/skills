@@ -44,8 +44,6 @@ spawn: `create_agent` arguments: title, labels, provider, settings
   reviewer             --issue --round --stage --workspace
                                               round, review file
                                               (<review dir>/<N>-r<n>.md)
-  nit-fixer            --issue --round --review-file --workspace
-                                              review file
   merger               --issues --wave-branch --workspace
                                               wave issues, wave branch,
                                               merge log
@@ -54,11 +52,15 @@ spawn: `create_agent` arguments: title, labels, provider, settings
                        [--gate-log (repeat)]  all of those, and review file
                                               (<review dir>/<N>-merge-r<n>.md)
   scout                --issue --task-file    the lead's task text
-  implementer          --issue --sub-issue --task-file
-                                              sub-issue, the lead's task text
+  implementer          --issue (--sub-issue | --fix) --task-file
+                                              sub-issue or fix name, the
+                                                lead's task text
   feedback-collector   (none)                 none
 
   --landed is `<PR>:<issue>:<lead agentId>`, one per landed PR.
+  --fix names a fix-round task the lead briefs (review findings, a CI
+  failure): letters, digits, `.`, `_` and `-`, up to 30, e.g. `F2-F5` or
+  `nits`. An implementer takes exactly one of --sub-issue or --fix.
   <review dir>: uncommitted reviews (`reviews.committed` false or missing)
   go next to the run state, absolute: <setup dir>/reviews/, created on the
   spawn. Committed ones go under `reviews.dir`, relative to the agent's
@@ -104,6 +106,7 @@ SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 AGENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 NUMBER_RE = re.compile(r"^#?([0-9]+)$")  # ASCII only: str.isdigit and \d accept "²" and "١"
 LANDED_RE = re.compile(r"^#?([0-9]+):#?([0-9]+):([A-Za-z0-9][A-Za-z0-9-]*)$")
+FIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,29}$")
 
 # Per role: (required, optional) argument names. Anything else given is refused.
 ROLES = {
@@ -111,12 +114,11 @@ ROLES = {
     "lead": ({"issue", "round", "wave_branch", "workspace"},
              {"review_file", "stage", "ci_failed"}),
     "reviewer": ({"issue", "round", "stage", "workspace"}, set()),
-    "nit-fixer": ({"issue", "round", "review_file", "workspace"}, set()),
     "merger": ({"issues", "wave_branch", "workspace"}, set()),
     "merge-reviewer": ({"issue", "round", "pr", "old_base", "old_head", "new_head",
                         "target", "conflicts", "landed"}, {"gate_log"}),
     "scout": ({"issue", "task_file"}, set()),
-    "implementer": ({"issue", "sub_issue", "task_file"}, set()),
+    "implementer": ({"issue", "task_file"}, {"sub_issue", "fix"}),
     "feedback-collector": (set(), set()),
 }
 SPAWN_ARGS = sorted({a for req, opt in ROLES.values() for a in req | opt})
@@ -285,6 +287,12 @@ def check_role_args(role, args):
             raise Refuse("a lead after round 1 needs exactly one of --review-file or --ci-failed")
         if ("stage" in given) != ("review_file" in given):
             raise Refuse("a lead takes --stage together with --review-file, and only then")
+    if role == "implementer":
+        if ("sub_issue" in given) == ("fix" in given):
+            raise Refuse("an implementer needs exactly one of --sub-issue or --fix")
+        if "fix" in given and not FIX_RE.match(args.fix):
+            raise Refuse(f"--fix takes a short name like F2-F5 or nits "
+                         f"(letters, digits, . _ -, up to 30): {args.fix!r}")
 
 
 # ------------------------------------------------------------------ files
@@ -414,8 +422,6 @@ def render_spawn(args):
         path, review_dir = review_file(setup, setup_dir, f"{args.issue}-r{args.round}.md")
         extras.append(f"Round: {args.round}.")
         extras.append(review_line(path))
-    elif role == "nit-fixer":
-        extras.append(review_line(one_line("review_file", args.review_file)))
     elif role == "merger":
         w = wave_branch(args.wave_branch)
         log_dir = os.path.join(setup_dir, "merge-log")
@@ -443,9 +449,14 @@ def render_spawn(args):
             extras.append("Gate logs: " + ", ".join(code(one_line("gate_log", g)) for g in args.gate_log) + ".")
         extras.append(review_line(path))
     elif role == "implementer":
-        extras.append(f"Sub-issue: #{args.sub_issue}.")
-        labels["sub-issue"] = str(args.sub_issue)
-        title = f"{args.issue} implementer #{args.sub_issue}"
+        if args.sub_issue is not None:
+            extras.append(f"Sub-issue: #{args.sub_issue}.")
+            labels["sub-issue"] = str(args.sub_issue)
+            title = f"{args.issue} implementer #{args.sub_issue}"
+        else:
+            extras.append(f"Fix: {code(args.fix)}.")
+            labels["fix"] = args.fix
+            title = f"{args.issue} implementer fix {args.fix}"
         task = read_task(args.task_file)
     elif role == "scout":
         task = read_task(args.task_file)
@@ -512,7 +523,7 @@ def build_parser():
     for name in ("issue", "round", "stage", "pr", "sub_issue"):
         sp.add_argument(flag(name), type=positive)
     for name in ("wave_branch", "workspace", "review_file", "ci_failed", "issues",
-                 "old_base", "old_head", "new_head", "target", "conflicts", "task_file"):
+                 "old_base", "old_head", "new_head", "target", "conflicts", "task_file", "fix"):
         sp.add_argument(flag(name))
     for name in ("landed", "gate_log"):
         sp.add_argument(flag(name), action="append", default=[])

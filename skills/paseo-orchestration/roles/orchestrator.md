@@ -88,8 +88,8 @@ Never write a brief, restate scope, or add guidance. If a role seems to
 need more, its role file has a gap: send that to the feedback collector.
 
 - Lanes: one issue = one lead at a time = one workspace = one worktree =
-  one branch = one PR. The lead, reviewers and nit-fixer for that issue
-  spawn in its workspace. How the lead runs its own team is its business,
+  one branch = one PR. The leads and reviewers for that issue spawn in
+  its workspace. How the lead runs its own team is its business,
   not yours.
 - The scoper and the feedback collector spawn in your own checkout's
   workspace and write nothing there. The merger gets its own workspace
@@ -120,11 +120,12 @@ the wave branch or parked.
      when it hands off.
    - PASS before the package's last stage: a new reviewer on the next
      stage.
-   - PASS on the last stage, with Nits: spawn a nit-fixer with the review
-     file path.
    - PASS on the last stage, with open P3s: TODO (Aaron, G9). Until then,
-     as in v1: a new lead fixes or declines them, and a new reviewer checks
-     the result.
+     as in v1: a new lead fixes or declines them (and fixes any Nits), and
+     a new reviewer checks the result.
+   - PASS on the last stage, with only Nits open: spawn a new lead with the
+     review file (status `nits`). No reviewer follows: when it hands off,
+     hand the lane to the merger.
    - PASS on the last stage, nothing open: the lane is done.
 7. **Round cap.** The package sets it. A lane at its cap without a PASS is
    exhausted: tell Aaron (issue, PR, each round's verdict and review file),
@@ -189,7 +190,8 @@ memory, check both against Paseo and git. Once verified, the file wins.
 }
 ```
 
-`status` is one of `scoping`, `building`, `in-review`, `nits`, `parked`
+`status` is one of `scoping`, `building`, `in-review`, `nits` (a lead
+fixing Nits after the last PASS, with no review after), `parked`
 (waiting on Aaron) and `handed-off` (to the merger). `poll.py` reads
 `owner`, `mergerId`, `waveMerged`, and each lane's `status`, `round`,
 `worktree` and `agents`. TODO (Aaron, R1): a CLI for typed state edits.
