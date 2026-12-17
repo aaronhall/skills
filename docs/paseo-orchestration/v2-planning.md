@@ -84,33 +84,39 @@ happens in its own session.
       replace steps) is removed from `orchestrator.md` (Aaron): he's never
       seen it needed, and it would need better tooling to be actionable.
       Provider-error retries stay, under **Watching**.
-    - **Open: how a lead answers a question after its hand-off.** Aaron
-      believed the lead's answer would also wake the orchestrator. Paseo's
-      source (Lunar at `v0.21.1`; this file is unchanged at `v0.21.3`,
-      `packages/server/src/server/agent/finish-subscriptions/`) says not:
-      each finish subscription is tied to one message and ends after its
-      final notice, so the orchestrator's spawn subscription ended at the
-      hand-off. When an agent ends a turn with queued messages or agents
-      it's waiting on, its subscribers get one interim notice ("you will
-      be notified again when it settles") and a final one later.
-      **Tested live (2026-12-16, daemon 0.21.3, a throwaway Haiku agent,
-      watching `~/.paseo/finish-subscriptions.json`):** the spawn
-      subscription fired once at the first turn end and was removed; a
-      later turn started by someone else notified nobody; a message sent
-      with `notifyOnFinish: false` created no subscription; one sent with
-      it on fired once and was removed. Edge case: when someone else's
-      message was queued right behind the lead's, the child handled both
-      in one turn and the single notice carried only the last reply. There
-      is still no way to unsubscribe before a notice fires.
-      **Second test (Aaron's design, same day):** the lead spawned B; a
-      separate agent A sent B a message with notices on. A was notified
-      once; the lead, B's parent, was not. A later agentless send made B
-      end another turn: neither A nor the parent was notified. So being a
-      spawned agent's parent doesn't subscribe you to its turns; only the
-      spawn message's own turn reports to you. Paseo creates subscriptions
-      only for agent-sent messages (`finish-subscriptions/index.ts`: source
-      kind `agent-message`), so Aaron typing to an agent in the app
-      subscribes nobody either. `lead.md` still has no rule for answering.
+    - **Open: how a lead answers a question after its hand-off.** First,
+      how Paseo's finish notices actually work (Paseo source in Lunar,
+      `finish-subscriptions/`, unchanged at `v0.21.3`; tested live
+      2026-12-16 with throwaway Haiku agents, watching
+      `~/.paseo/finish-subscriptions.json`):
+      - A subscription comes only from one message sent by an agent
+        (`create_agent` or `send_agent_prompt`) with `notifyOnFinish` on.
+        Being a parent subscribes you to nothing else, and a person's
+        message (the app, an agentless `paseo send`) subscribes nobody.
+        Nothing unsubscribes.
+      - It ends at the first turn end where the agent has no pending work:
+        agents it's waiting on, background work, or queued messages.
+      - If the agent ends a turn with pending work, the subscription
+        **follows** it: each later turn end sends the subscriber a notice
+        ("It still has agents it is waiting on…"), including turns
+        someone else started, until the agent settles or 24 hours pass.
+        Turns that only read a finish notice don't send one (Paseo fix,
+        2026-12-04).
+      - Paseo added following on 2026-11-26 (PR #10864), before v1's runs.
+        It's why v1's orchestrator heard workers' later turns (workers
+        waited on their subagents), why an orchestrator that spawned
+        another kept being woken by its turns (an orchestrator always waits
+        on agents), and v1 `orchestrator.md`'s "finish-notice loop".
+      - Live results: a no-pending-work agent notified its spawner once,
+        and later turns (someone else's, or the parent's notify-off
+        message) notified nobody; agent A's message notified A once and
+        not the parent. An agent that spawned a helper and ended its turn
+        got followed: its parent got notices for `WAITING`, for a turn an
+        agentless send started (`MIDDLE`), and the final `FINAL`.
+      - For v2: the orchestrator hears a lead's turns, including Aaron's
+        chats and any merger question, until the lead hands off with no
+        helpers still running. After that, a merger's question wakes only
+        the merger. `lead.md` still has no rule for answering.
   - **Harness audit: done (2026-12-16).** The compaction self-report is
     removed from `common.md`; the sizing target in `scoper.md` stays
     until Aaron reviews the scoper. Follow-ups:
