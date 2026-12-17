@@ -13,6 +13,7 @@ Usage:
 
 Targets:
   orchestrator         the wave state file's `owner`
+  merger               the wave state file's `mergerId`
   feedback-collector   the one unarchived agent labelled role=feedback-collector
   <agent ID>           a full agent UUID
 
@@ -42,6 +43,7 @@ import sys
 
 KINDS = ("HANDOFF", "NEEDS_HUMAN", "REPORT", "QUESTION", "ANSWER", "RELAY", "FEEDBACK")
 HELPER_ROLES = ("scout", "implementer")
+STATE_TARGETS = {"orchestrator": "owner", "merger": "mergerId"}
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 SCRIPT = os.path.abspath(__file__)
 PASEO_TIMEOUT = 60
@@ -100,12 +102,13 @@ def list_agents():
     return agents
 
 
-def resolve_target(to, owner, agents):
+def resolve_target(to, state, agents):
     """The recipient's agent ID."""
-    if to == "orchestrator":
-        if not isinstance(owner, str) or not owner:
-            raise SetupError("the wave state file has no `owner`")
-        target = owner
+    if to in STATE_TARGETS:
+        key = STATE_TARGETS[to]
+        target = state.get(key)
+        if not isinstance(target, str) or not target:
+            raise SetupError(f"the wave state file has no `{key}`")
     elif to == "feedback-collector":
         live = [aid for aid, a in agents.items()
                 if a["labels"].get("role") == "feedback-collector" and not a["archived"]]
@@ -115,7 +118,7 @@ def resolve_target(to, owner, agents):
     elif UUID.match(to):
         target = to
     else:
-        raise Refuse(f"--to must be orchestrator, feedback-collector or a full agent ID, got {to!r}")
+        raise Refuse(f"--to must be orchestrator, merger, feedback-collector or a full agent ID, got {to!r}")
     if target not in agents:
         raise PaseoFailed(f"no agent {target}")
     if agents[target]["archived"]:
@@ -181,7 +184,7 @@ def parse(argv):
     p = argparse.ArgumentParser(prog="send.py", description="Send one message to another agent.")
     p.add_argument("--setup", required=True, help="setup file")
     p.add_argument("--state", help="wave state file (default: wave-state.json next to the setup file)")
-    p.add_argument("--to", required=True, help="orchestrator, feedback-collector, or a full agent ID")
+    p.add_argument("--to", required=True, help="orchestrator, merger, feedback-collector, or a full agent ID")
     p.add_argument("--kind", required=True, choices=KINDS)
     body = p.add_mutually_exclusive_group(required=True)
     body.add_argument("--message", help="the message text")
@@ -197,12 +200,13 @@ def run(a):
     setup_path = os.path.abspath(a.setup)
     read_json(setup_path, "setup file")
     state_path = os.path.abspath(a.state or os.path.join(os.path.dirname(setup_path), "wave-state.json"))
-    owner = read_json(state_path, "state file").get("owner")
+    state = read_json(state_path, "state file")
+    owner = state.get("owner")
     body = read_body(a)
     agents = list_agents()
     sender_labels = agents.get(sender, {}).get("labels", {})
     check_rules(a.kind, a.to, sender, sender_labels.get("role"), owner)
-    target = resolve_target(a.to, owner, agents)
+    target = resolve_target(a.to, state, agents)
     if target == sender:
         raise Refuse("that's you")
     prompt = compose(a.kind, body, sender, sender_labels, setup_path)

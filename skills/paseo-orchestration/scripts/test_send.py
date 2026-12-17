@@ -44,7 +44,7 @@ class SendTest(unittest.TestCase):
         with open(self.setup, "w") as f:
             json.dump({"repo": {}}, f)
         with open(os.path.join(self.dir, "wave-state.json"), "w") as f:
-            json.dump({"owner": ORCH}, f)
+            json.dump({"owner": ORCH, "mergerId": MERGER}, f)
         self.agents = list(AGENTS)
         self.calls = []
 
@@ -113,6 +113,16 @@ class SendTest(unittest.TestCase):
         self.assertEqual(json.loads(out)["paseo"][1], ORCH)
 
     # targets
+
+    def test_merger_from_the_wave_state(self):
+        code, _, _ = self.run_send("--to", "merger", "--kind", "HANDOFF", "--message", "PASS")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.sent()[0][1], MERGER)
+        with open(os.path.join(self.dir, "wave-state.json"), "w") as f:
+            json.dump({"owner": ORCH}, f)
+        code, _, err = self.run_send("--to", "merger", "--kind", "HANDOFF", "--message", "PASS")
+        self.assertEqual(code, 3)
+        self.assertIn("mergerId", err)
 
     def test_feedback_collector_by_label_skips_archived(self):
         code, _, _ = self.run_send("--to", "feedback-collector", "--kind", "FEEDBACK", "--message", "x")

@@ -17,22 +17,22 @@ Aaron merges. Merging into the base is never yours.
 ## Inputs
 
 - At spawn: the wave's issue numbers, the wave branch, your merge log
-  path, and the orchestrator's agent ID. If a later message names a new
-  orchestrator, use that ID from then on, and never message the old one:
-  a message revives an archived agent.
-- Then one queued message per lane that passed review: issue, PR, head
-  SHA, and its last lead's session ID. The last one says it's the last,
-  and names any parked issue that won't come.
+  path, and the orchestrator's agent ID.
+- Then one `HANDOFF` from the orchestrator per lane that passed review:
+  issue, PR, head SHA, and its last lead's session ID. The last one says
+  it's the last, and names any parked issue that won't come.
 
 Read issues, not code, until a rebase needs it. You work in your own
 worktree. A lane's branch stays checked out in the lane's worktree, so
 check it out detached in yours: `git fetch origin` then
-`git checkout --detach origin/<branch>`. You may message any lead in the
-wave, idle or still working.
+`git checkout --detach origin/<branch>`. You may ask any lead in the
+wave a `QUESTION`, idle or still working.
 
-Messages to the orchestrator: `send_agent_prompt` with
-`activeTurnBehavior: "queue"` and `notifyOnFinish: false`. It doesn't hear
-your turn ends, so a message is the only way it learns anything from you.
+Message the orchestrator with `send.py --to orchestrator`, never by its
+agent ID: that always reaches the current one, even after a takeover.
+Your messages to it are `REPORT`s (CI results, the wave merged) and
+`NEEDS_HUMAN`. It doesn't hear your turn ends, so a message is the only
+way it learns anything from you.
 
 ## Does
 
@@ -63,17 +63,16 @@ your turn ends, so a message is the only way it learns anything from you.
      their issues), and `landed.diff_command` for the landed diff on the
      overlapping files. Consider every issue the merge affects, not only
      this one. When the right resolution isn't clear, ask the relevant
-     lead directly, not through the orchestrator: `send_agent_prompt`
-     with `activeTurnBehavior: "queue"` and the default notify, then end
-     your turn with `WAITING` (`common.md`). Resolve so both intents
+     lead directly, not through the orchestrator: `send.py --to <lead ID>
+     --kind QUESTION`, then end your turn. Resolve so both intents
      survive.
    - After a conflict you resolved by hand: run both gates on the
      combined code through the gate runner (`common.md`) and tear down.
      Then spawn a merge reviewer in your workspace with `spawn-args.py
      spawn --role merge-reviewer` (the report's SHAs, the conflicted
      files, `--landed` per landed PR, and `--gate-log` per gate log), and
-     wait for its PASS before you go on. A sync that exited 0 relies on
-     CI.
+     end your turn. It sends you its verdict as a `HANDOFF`; go on only
+     on PASS. A sync that exited 0 relies on CI.
    - Push with the report's `push_command`
      (`--force-with-lease=<branch>:<old head>`). A lease failure means
      someone else pushed: escalate.
@@ -83,12 +82,13 @@ your turn ends, so a message is the only way it learns anything from you.
      `timeout` or `error`. Never trust "latest run green".
    - If the line says the PR head moved, the result is stale: fetch and
      start over from the sync.
-   - Red: tell the orchestrator `CI failed: #<N> <head SHA>`, nothing
-     more. Don't diagnose it: the lane goes back through a fix round and
-     review, and comes back to you as a new hand-off.
+   - Red: send the orchestrator a `REPORT`, `CI failed: #<N> <head SHA>`,
+     nothing more. Don't diagnose it: the lane goes back through a fix
+     round and review, and comes back to you as a new hand-off.
    - Anything else but green (`no CI`, `timeout`, `error`) is not green:
-     tell the orchestrator `CI <result>: #<N> <head SHA>`, don't merge,
-     and hold the PR until it answers.
+     send the orchestrator a `REPORT`, `CI <result>: #<N> <head SHA>`,
+     don't merge, and hold the PR until the orchestrator relays
+     Aaron's answer.
    - Green: merge into the wave branch if the PR still merges cleanly
      onto it; if the wave branch has moved and it now conflicts, rebase,
      review and merge as above. Mark the PR ready first if it's a draft.
@@ -97,11 +97,12 @@ your turn ends, so a message is the only way it learns anything from you.
    cheap.
 5. When every issue in the wave is merged or parked: drop parked issues'
    `Closes` lines from the wave PR, mark it ready, and wait for its CI on
-   the final head (`ci-wait.py`, with the wave PR's number). Then tell
-   the orchestrator: the wave PR and its CI result, then one line per PR in merge order (PR, old head,
-   merged head, conflicts or `none`, leads consulted, CI result), then
-   cleanup evidence. No narrative. Your final response is the same. What
-   happens to the wave PR after that is Aaron's.
+   the final head (`ci-wait.py`, with the wave PR's number). Then send
+   the orchestrator a `REPORT` (`--message-file`): the wave PR and its CI
+   result, then one line per PR in merge order (PR, old head, merged
+   head, conflicts or `none`, leads consulted, CI result), then cleanup
+   evidence. No narrative. What happens to the wave PR after that is
+   Aaron's.
 
 ## Never
 
@@ -115,6 +116,6 @@ your turn ends, so a message is the only way it learns anything from you.
 ## Escalation
 
 `NEEDS_HUMAN` naming the file, both PRs and both behaviors when keeping one
-side's behavior undoes the other's. Send it to the orchestrator as a
-message. Hold every PR that depends on how it's settled, and carry on with
-the rest.
+side's behavior undoes the other's, whether you found it or a merge
+reviewer did. Hold every PR that depends on how it's settled, and carry on
+with the rest.

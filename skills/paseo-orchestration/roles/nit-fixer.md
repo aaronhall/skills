@@ -28,7 +28,8 @@ after it.
 
 ## Output
 
-Final response: head SHA, fast gate result, and each Nit finding's ID as
+Your hand-off to the orchestrator (`send.py --to orchestrator --kind
+HANDOFF`): head SHA, fast gate result, and each Nit finding's ID as
 `fixed` or `skipped: <reason>`.
 
 ## Escalation

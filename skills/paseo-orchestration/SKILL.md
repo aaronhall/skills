@@ -36,8 +36,9 @@ model-agnostic: the package says which model fills each one.
 | `models.md` | you | Model shorthands and how to resolve them into spawn values. |
 | `setup-schema.md` | you, scripts | The setup file's fields. A draft until the run-files session (B5). |
 | `scripts/tick-issue.py` | anyone editing an issue body | The only way to edit an issue body. Verifies before and after writing. |
-| `scripts/spawn-args.py` | every role that spawns | Renders `create_workspace`, `create_agent` and hand-off arguments, with the model from the package. |
-| `scripts/poll.py` | you | Watches the wave in code and wakes you only when something needs action. Replaces the heartbeat. |
+| `scripts/send.py` | everyone | The only way one agent messages another. Queued, with no finish notice. |
+| `scripts/spawn-args.py` | every role that spawns | Renders `create_workspace` and `create_agent` arguments, with the model from the package, and the lane hand-off message. |
+| `scripts/poll.py` | you | Watches the wave in code and wakes you only when something needs action, including agents that errored, wait on a permission, or went idle without reporting. Replaces the heartbeat. |
 | `scripts/gate.py` | leads, nit-fixers, mergers | Runs gates in the background, waits in chunks under 10 minutes, and takes turns on slow gates host-wide. |
 | `scripts/sync.py` | merger | Brings a lane's branch up to date with the wave branch, resolves add-only conflicts in docs and lockfiles, and reports the landed side. |
 | `scripts/ci-wait.py` | merger | Waits for CI on an exact head SHA in the background, then wakes the agent through Paseo. |

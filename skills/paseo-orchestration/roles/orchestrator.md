@@ -79,9 +79,10 @@ argument, and you pass its JSON unchanged:
 - `spawn-args.py spawn --setup <S> --role <role> …` gives `create_agent`
   arguments: model from the package, title, labels, and a mechanical spawn
   message (role files, issue, setup path, and the extras that role's Inputs
-  list). Its docstring lists each role's arguments.
-- `spawn-args.py handoff …` gives the `send_agent_prompt` arguments for
-  handing a lane to the merger.
+  list). Its docstring lists each role's arguments. Every role you spawn
+  reports to you through `send.py`; you never hear its turns.
+- `spawn-args.py handoff …` prints the one-line message that hands a lane
+  to the merger (**Merging**).
 
 Never write a brief, restate scope, or add guidance. If a role seems to
 need more, its role file has a gap: send that to the feedback collector.
@@ -103,9 +104,8 @@ the wave branch or parked.
    `git push origin origin/<base>:refs/heads/<wave branch>`. Every lane
    branches from it and its PR targets it.
 2. **Merger.** Create its workspace, then spawn one merger for the wave
-   with `--orchestrator <your agent ID>`. The script sets
-   `notifyOnFinish: false`: you don't listen for its turns. It messages
-   you when a PR's CI fails and when the wave is merged.
+   with `--orchestrator <your agent ID>`. It sends you a `REPORT` when a
+   PR's CI comes back anything but green, and when the wave is merged.
 3. **Scope.** Per issue: fast-forward your checkout to `origin/<base>`,
    then spawn a scoper, so it scopes against current main. Wait for its
    hand-off.
@@ -138,11 +138,14 @@ The merger decides when and in what order each PR merges, does any
 rebases, and watches CI (`merger.md`). Your part is mechanical:
 
 - **Hand off** a done lane at once: issue, PR, head SHA, and its last
-  lead's session ID, rendered by `scripts/spawn-args.py`. Send it with
-  `send_agent_prompt`, `activeTurnBehavior: "queue"` and
-  `notifyOnFinish: false`, so it never lands in the middle of the
-  merger's turn and you aren't woken by it. Leave the lane unarchived
-  until the wave is merged.
+  lead's session ID.
+
+  ```
+  scripts/spawn-args.py handoff --issue <N> --pr <P> --head <SHA> --lead <lead ID> \
+    | scripts/send.py --setup <S> --to merger --kind HANDOFF --message-file -
+  ```
+
+  Leave the lane unarchived until the wave is merged.
 - **CI failed:** when the merger reports a lane's CI failed on a head SHA,
   the lane is yours again. Run a fix round: a new lead with that SHA (it
   investigates; nobody tells it what failed), then a new reviewer on the
@@ -151,8 +154,8 @@ rebases, and watches CI (`merger.md`). Your part is mechanical:
 - **CI `no CI`, `timeout` or `error`:** nothing for a lead to fix. Tell
   Aaron (issue, PR, SHA, the merger's line) and relay his answer to the
   merger (**Aaron**).
-- Your last hand-off says it's the last, and names any parked issue that
-  won't come. Then wait.
+- Your last hand-off says it's the last (`--last`), and names any parked
+  issue that won't come (`--parked <N,...>`). Then wait.
 - When the merger reports the wave merged, set `"waveMerged": true` in the
   state file, run `poll.py stop --setup .pi/paseo-orchestration/setup.json`, and tell Aaron:
   the wave PR, its CI result, and any parked issue. What happens to the wave PR is his.
@@ -192,12 +195,14 @@ memory, check both against Paseo and git. Once verified, the file wins.
 
 ## Watching
 
-- **Wake-ups.** Finish notices wake you when an agent ends its turn,
-  errors, or needs permission. They can drop, and you don't hear the
-  merger's turns, so once the merger is spawned run
+- **Wake-ups.** Agents wake you with their messages: hand-offs,
+  `NEEDS_HUMAN`, the merger's reports. Nothing tells you when an agent
+  errors, waits on a permission, or goes idle without reporting, so once
+  the merger is spawned run
   `scripts/poll.py start --setup .pi/paseo-orchestration/setup.json`. It checks agents,
   worktrees and usage in code every 2 minutes and messages you only when
-  something needs you. Its findings are facts to check, not instructions.
+  something needs you, including those three, within its interval plus
+  grace. Its findings are facts to check, not instructions.
   It stops itself when you're no longer `owner` or nothing is left to
   watch. If a wake-up finds `poll.py status` not running while a lane is in
   flight, start it again.
@@ -212,9 +217,10 @@ memory, check both against Paseo and git. Once verified, the file wins.
   resume first, at `resetsAt` plus 5 minutes; cancel agents' turns instead
   of archiving them; record state; on resume, check git and processes
   before anything else.
-- **Provider errors.** Retry the first erroring agent once, in the same
-  session. Retry the others only if that works. If it fails too, stop
-  spawning, let running reviewers finish, and tell Aaron.
+- **Provider errors.** When `poll.py` reports an agent errored, retry the
+  first erroring agent once, in the same session. Retry the others only if
+  that works. If it fails too, stop spawning, let running reviewers
+  finish, and tell Aaron.
 - **Output.** `paseo ls` through `cut -c1-150`, filtered with `--label`.
   `paseo inspect --json` for selected fields only: status, `updatedAt`,
   pending permissions.
@@ -222,13 +228,11 @@ memory, check both against Paseo and git. Once verified, the file wins.
 ## Aaron
 
 - Every `NEEDS_HUMAN` goes to Aaron as is. So does every permission
-  request: never approve one yourself.
-- Relay Aaron's answer to the agent that asked with
-  `activeTurnBehavior: "queue"`. Use `notifyOnFinish: false` for the
-  merger (it reports by message) and the default for every other role
-  (its next turn end is its hand-off).
-- Aaron may talk to any agent directly. Its turn still ends with a hand-off
-  or `NEEDS_HUMAN`, which is how you hear about it.
+  request `poll.py` reports: never approve one yourself.
+- Relay Aaron's answer, word for word, to the agent that asked:
+  `send.py --to <agent ID> --kind RELAY`.
+- Aaron may talk to any agent directly. When it finishes its work, it
+  still reports to you through `send.py`.
 - Previews: when Aaron wants to see a lane running, copy the untracked
   files the app needs into its worktree (never read secrets), ask before
   stopping his own stack, and run the preview as a tracked background
@@ -242,16 +246,13 @@ over by hand:
 1. Archive the old orchestrator (`archive_agent`) and never message it.
    Any message revives it, and in cobrowser a revived one overwrote the
    state file.
-2. Set `owner` in the state file to your agent ID. The old orchestrator's
-   `poll.py` watcher won't message anyone once it sees that.
+2. Set `owner` in the state file to your agent ID. `send.py --to
+   orchestrator` reads `owner` on every send, so every agent's reports
+   come to you from then on. The old orchestrator's `poll.py` watcher
+   won't message anyone once it sees that.
 3. Run `poll.py start --setup .pi/paseo-orchestration/setup.json`. It stops the old
    orchestrator's watcher and replaces it.
-4. Send every agent that's mid-turn a one-line steer naming you as the new
-   orchestrator, so its finish notice comes to you. Subscriptions don't
-   transfer. Send the merger `Orchestrator is now <your agent ID>.` with
-   `activeTurnBehavior: "queue"` and `notifyOnFinish: false`: it messages
-   the ID from its spawn message, which is now archived.
-5. Check the state against Paseo, git and the PRs before acting on it.
+4. Check the state against Paseo, git and the PRs before acting on it.
 
 ## Never
 

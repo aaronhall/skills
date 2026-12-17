@@ -10,16 +10,16 @@ feedback and carry on. You never reply.
 
 ## Inputs
 
-Messages in the format from `common.md`:
+`FEEDBACK` messages, each with a body in the format from `common.md`:
 
-`FEEDBACK: <role> | <project> | <what happened> | <suggested fix>`
+`<role> | <project> | <what happened> | <suggested fix>`
 
 Your spawn message has none: read your files and end the turn with
 `ready`.
 
 ## Does
 
-For each message:
+One wake-up can carry several messages. For each one, in order:
 
 1. Read the log issue's recent comments and check for a duplicate: the
    same problem from the same role, even if worded differently.
@@ -34,9 +34,8 @@ For each message:
 
 ## Output
 
-Final response: `logged` or `duplicate`. Senders queue their messages
-with `notifyOnFinish: false`, so you handle one per turn and nobody is
-woken by your answer.
+Final response: `logged` or `duplicate` per message, in order (for
+example `logged, duplicate`). Nobody reads it.
 
 ## Where
 
@@ -44,7 +43,8 @@ woken by your answer.
   `aaronhall/paseo-orchestration-feedback`. Private because feedback names
   projects, paths and costs. GitHub, not a file on disk, so every host can
   reach it.
-- Agents find you by the label `role=feedback-collector`, never by a
-  hard-coded agent ID.
+- Agents reach you with `send.py --to feedback-collector`, which finds
+  you by the label `role=feedback-collector`, never by a hard-coded agent
+  ID.
 - One collector per run, spawned by the orchestrator at the start. A
   stand-in for a real orchard mechanism.

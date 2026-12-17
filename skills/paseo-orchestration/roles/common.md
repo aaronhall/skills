@@ -10,29 +10,40 @@ directory, and the run's package with each role's resolved model.
 
 ## Turns and messages
 
-- Your turn ends only with your role's hand-off, `NEEDS_HUMAN: <what>`,
-  or `WAITING: <agent ID> <what you asked>` while you wait for a reply you
-  asked for. Ending a turn notifies whoever spawned you, so a turn that
-  ends early wakes them for nothing. This holds when Aaron talks to you
-  directly too.
-- The hand-off is your turn's final response. Never also send it as a
-  message.
-- When you message another agent and don't need a reply (the feedback
-  collector, an informational note), send it with `notifyOnFinish: false`.
-  The default subscribes you to that agent's turn ends.
-- When you need a reply (a merger asking a lead), send with
-  `activeTurnBehavior: "queue"` and the default `notifyOnFinish`, then end
-  your turn with `WAITING`. The other agent's finish notice brings the
-  reply. Never `sleep`-loop or poll. Any wait you hold has a bound
-  (timeout, max iterations).
-- If a helper you spawned ends with `WAITING`, or Paseo tells you it's
-  still waiting on other agents, end your turn with one word. You'll be
-  notified again when it's done.
-- Until Paseo can unsubscribe from finish notices (B4, a Lunar change): if
-  a finish notice wakes you and nothing in it is addressed to you, reply
-  with one word and end the turn.
+- Every message to another agent goes through `scripts/send.py` (its
+  docstring is the interface): `send.py --setup <setup file> --to <target>
+  --kind <KIND> --message '<text>'`, or `--message-file <path>` (`-` for
+  stdin) for more than one line. `<target>` is `orchestrator`, `merger`,
+  `feedback-collector` or an agent ID. It queues the message behind the
+  recipient's turn, with no finish notice. Never message an agent any
+  other way.
+- Nobody hears your turn end. You report by sending your role's hand-off
+  (`HANDOFF`) or `NEEDS_HUMAN`, then ending your turn, even when Aaron has
+  been talking to you directly. No agent reads your final response: one
+  line saying what you sent is enough.
+- Scouts and implementers are the exception: they report to the agent
+  that spawned them in their final response, and use `send.py` only for
+  `FEEDBACK`.
+- To escalate, send `NEEDS_HUMAN` to the orchestrator saying what you
+  need, and end your turn. Aaron's answer comes back word for word as a
+  `RELAY`.
+- To ask another agent something (a merger asking a lead), send it a
+  `QUESTION` and end your turn. The `ANSWER` arrives as a new message.
+- A `QUESTION` you receive carries the exact command for your `ANSWER`.
+  Answer only, and change nothing because of it. Then carry on with your
+  work, or end your turn if you had none.
+- One wake-up can carry several messages, each marked with its sender, in
+  the order they arrived. Handle each one.
+- End a turn with work left only when something will wake you: an answer,
+  a hand-off, a helper's finish notice, or a script's wake-up. Otherwise
+  you sit idle until `poll.py` reports you to the orchestrator. Never
+  `sleep`-loop or poll. Any wait you hold has a bound (timeout, max
+  iterations).
+- If `send.py` exits 2, fix what it says and resend. On any other
+  failure, retry once; if that fails too, put the message and the error
+  in your final response and end your turn.
 
-## Spawning helpers
+## Spawning
 
 Roles that spawn agents (orchestrator, scoper, lead, merger):
 
@@ -43,13 +54,17 @@ Roles that spawn agents (orchestrator, scoper, lead, merger):
   the labels and title from the role. Scouts and implementers get your
   task text through `--task-file`. Check the `create_agent` response shows
   the provider, model and thinking the script rendered.
-- Never spawn with the CLI: CLI-spawned agents send no finish notices, and
-  `paseo wait`, `paseo attach`, and `paseo run` or `paseo send` without
-  `--no-wait` hold your turn until killed.
-- Label every agent `issue=<N>` and `role=<role>`. Wait for its finish
-  notice, and archive it once you've taken its result.
-- Helpers you spawn (scouts, implementers, merge reviewers) never spawn
-  agents themselves.
+- The script turns finish notices on for scouts and implementers, whose
+  final response is their report, and off for every other role, which
+  reports through `send.py`.
+- Never spawn with the CLI, and never run `paseo wait`, `paseo attach` or
+  `paseo run`: they hold your turn until killed.
+- After spawning scouts or implementers, end your turn. Each one's finish
+  notice wakes you with its final response. If a notice says it still has
+  work pending, end your turn with one word: another notice comes when
+  it's done.
+- Archive an agent once you've taken its result.
+- Scouts, implementers and merge reviewers never spawn agents.
 
 ## Long-running commands
 
@@ -87,7 +102,8 @@ Roles that spawn agents (orchestrator, scoper, lead, merger):
 If something fails for reasons outside your work (git or `gh` auth,
 network, missing tools, permissions, a broken dev environment), don't work
 around it: no credential hacks, no alternate remotes, no disabled hooks or
-checks. End the turn with `NEEDS_HUMAN: <exact command + error>`.
+checks. Escalate with `NEEDS_HUMAN`: the exact command and its error.
+Scouts and implementers put that in their final response instead.
 
 ## Secrets
 
@@ -104,9 +120,10 @@ or printed. When a key must be checked, check it by name only.
 
 When something in your role file was wrong, missing, or in your way, or you
 learned a lesson the next agent should know, send one line to the feedback
-collector (the agent labelled `role=feedback-collector`) with
-`activeTurnBehavior: "queue"` and `notifyOnFinish: false`:
+collector:
 
-`FEEDBACK: <your role> | <project> | <what happened> | <suggested fix>`
+`send.py --setup <setup file> --to feedback-collector --kind FEEDBACK
+--message '<your role> | <project> | <what happened> | <suggested fix>'`
 
-Then carry on. It never replies. If none is running, skip it.
+Then carry on. It never replies. If `send.py` finds no collector, skip
+it.

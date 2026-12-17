@@ -59,8 +59,9 @@ approval step: Aaron reads your output, but launch doesn't wait for him.
 
 ## Output
 
-Final response: `scoped #<N>`, nothing else. The orchestrator doesn't read
-sub-issues.
+Your hand-off to the orchestrator: `send.py --to orchestrator --kind
+HANDOFF --message 'scoped #<N>'`, nothing else. The orchestrator doesn't
+read sub-issues.
 
 ## Escalation
 

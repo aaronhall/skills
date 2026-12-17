@@ -26,8 +26,7 @@ evidence only.
    only what the resolution changed. Then read each conflicted file at
    the new head against both sides.
 3. You may ask a landed lead what its change was for, directly:
-   `send_agent_prompt` with `activeTurnBehavior: "queue"` and the default
-   notify, then end your turn with `WAITING` (`common.md`).
+   `send.py --to <lead ID> --kind QUESTION`, then end your turn.
 
 Findings that fail the review:
 
@@ -47,13 +46,18 @@ Findings that fail the review:
 
 ## Output
 
-Review file at the path in your spawn message. Final response: the
-envelope from `reviewer.md`.
+Review file at the path in your spawn message. Your hand-off goes to the
+merger, the agent that spawned you, not the orchestrator: the envelope
+from `reviewer.md`, with `send.py --to merger --kind HANDOFF`. Every
+escalation of yours goes to the merger the same way, as a `HANDOFF`
+starting `NEEDS_HUMAN:`, environment problems included: the merger is
+waiting on you, and it escalates.
 
 ## Escalation
 
-`NEEDS_HUMAN` naming both PRs and both behaviors when keeping one side's
-behavior undoes the other's. That's not yours to rule on.
+When keeping one side's behavior undoes the other's, that's not yours to
+rule on. Instead of an envelope, hand the merger `NEEDS_HUMAN` naming both
+PRs and both behaviors; the merger escalates it.
 
 ## TODO (Aaron)
 

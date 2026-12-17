@@ -181,14 +181,41 @@ happens in its own session.
       reports lane agents' errors and permission prompts at once (the
       merger's already were), and its wording says "stopped without
       reporting" instead of "the finish notice may have dropped".
-    - **In progress.** An Opus subagent (high effort) is moving the role
-      files and `SKILL.md` onto the protocol, folding in two corrections:
-      the feedback collector may get several messages in one turn, and
-      `common.md` says one wake-up can carry several messages.
-    - **Still open.** Aaron reviews `send.py`, including its message kinds,
-      which are the protocol's vocabulary. Confirm the merge reviewer
-      ruling above. The smoke run should check how often agents forget to
-      send their report, and that pi agents can run `send.py`.
+    - **Role files: done (Opus subagent at high effort, checked by the
+      lead).** `SKILL.md` and every role file except `scout.md` and
+      `implementer.md` (which already report in their final response) now
+      use `send.py`. `WAITING`, `send_agent_prompt`, `activeTurnBehavior`
+      and `notifyOnFinish` are gone from the role files. Choices made in
+      the pass:
+      - A scoper's scouts are helpers too, since nothing subscribes to the
+        scoper.
+      - A merge reviewer sends every escalation to the merger as a
+        `HANDOFF` starting `NEEDS_HUMAN:`, environment problems included,
+        so the merger isn't left waiting.
+      - If `send.py` fails twice, the agent puts the message in its final
+        response and ends its turn; `poll.py` then flags it idle.
+      - A role's final response is one line saying what it sent.
+      - Re-briefing a failing implementer means spawning a new one: a
+        `send.py` message to an existing helper brings no finish notice,
+        so the lead would never wake.
+      - The orchestrator-takeover step that steered every agent mid-turn
+        is gone: `send.py --to orchestrator` reads `owner` on every send.
+      - `send.py` gained `--to merger` (the wave state's `mergerId`),
+        because a merge reviewer had no way to learn the merger's ID.
+    - **Still open.**
+      - Aaron reviews `send.py`, including its message kinds, which are the
+        protocol's vocabulary.
+      - Confirm the merge reviewer ruling above.
+      - No `send.py` kind fits the orchestrator's provider-error retry
+        ("carry on where you stopped"). Options: a `RETRY` kind
+        (orchestrator only), or reuse `RELAY`.
+      - `spawn-args.py`'s `--orchestrator` for the merger is now redundant
+        (the merger uses `--to orchestrator`).
+      - `poll.py` may flag a lead once as idle after it answers a
+        `QUESTION` after its hand-off. Its docstring accepts one message
+        per such turn.
+      - The smoke run should check how often agents forget to send their
+        report, and that pi agents can run `send.py`.
   - **Harness audit: done (2026-12-16).** The compaction self-report is
     removed from `common.md`; the sizing target in `scoper.md` stays
     until Aaron reviews the scoper. Follow-ups:

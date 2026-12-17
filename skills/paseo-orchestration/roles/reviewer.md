@@ -74,7 +74,8 @@ Grade by consequence, never by round or diff size.
 ## Output
 
 Write the full record, each finding with an ID, tier, `file:line` and
-consequence, to your review file (the only path you may write). Final
-response, the envelope only:
+consequence, to your review file (the only path you may write). Your
+hand-off to the orchestrator (`send.py --to orchestrator --kind HANDOFF`)
+is the envelope only:
 
 `{"verdict":"PASS|FAIL","p1":n,"p2":n,"p3":n,"nit":n,"report":"<path>"}`

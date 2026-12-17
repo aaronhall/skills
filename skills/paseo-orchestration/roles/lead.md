@@ -23,12 +23,14 @@ next round.
   the merger synced your branch (your spawn message). Nobody tells you
   what failed: investigate. Also the previous leads' summary comments on
   the issue.
+- Later, even after your hand-off: a `QUESTION` from the merger or a merge
+  reviewer about what your change was for (`common.md`).
 
 ## Boot
 
 1. In your worktree only: `git fetch origin`. A first-round branch must
    start from current `origin/<wave branch>`; if it's behind, stop and
-   report a stale worktree. Fix rounds continue the pushed branch, which
+   escalate: the worktree is stale. Fix rounds continue the pushed branch, which
    the merger may have synced: `git reset --keep origin/<branch>` first
    (earlier work is already pushed). If an earlier
    agent left uncommitted work or a rebase in progress (you're its
@@ -52,8 +54,8 @@ next round.
   from the head moving); merge them back into your branch, and never open
   a PR for them. Only you commit.
 - If an implementer fails the same sub-issue twice, what happens next is
-  your call: re-brief it, split it, or do it yourself. Say which in your
-  summary comment.
+  your call: re-brief it in a new implementer, split it, or do it
+  yourself. Say which in your summary comment.
 - Give each helper its sub-issue, the paths to read,
   and its write boundary (spawning rules: `common.md`).
 - **Fix rounds.** Treat findings per the disposition in your spawn
@@ -63,7 +65,8 @@ next round.
     your summary comment. The reviewer's job is to catch what you missed,
     not to make architecture or approach decisions for you.
   - `binding`: fix every finding. If one conflicts with the issue or
-    another acceptance line, end with `NEEDS_HUMAN` quoting both instead.
+    another acceptance line, escalate with `NEEDS_HUMAN` quoting both
+    instead.
   - Either way, leave Nits for the nit-fixer (rubric in `reviewer.md`).
 - Docs and tests are deliverables. Cover every acceptance line with a test
   named after the behavior it pins. A fix ships with a test that fails
@@ -90,9 +93,10 @@ next round.
 1. One comment on the issue, at the end of your run (not one per
    change): what you did, how it diverged from the issue's plan and why,
    and anything a reviewer should look at.
-2. Final response, under 25 lines, fixed fields: branch, PR, head SHA,
-   gate results (exit codes, pass counts), cleanup evidence, failing-first
-   proof, Non-goals held, blockers.
+2. Your hand-off to the orchestrator (`send.py --to orchestrator --kind
+   HANDOFF --message-file <file>`), under 25 lines, fixed fields: branch,
+   PR, head SHA, gate results (exit codes, pass counts), cleanup evidence,
+   failing-first proof, Non-goals held, blockers.
 
 ## Escalation
 
