@@ -315,6 +315,8 @@ the files as well, as a TODO or plainly.
    xhigh; scout, implementer and feedback collector `deepseek`
    max; merger on the lead's model; merge reviewer on the last stage's
    reviewer model. Packages A–C are otherwise v1's, translated to roles.
+   The scout and implementer defaults go away once their spawner picks
+   their model (F1, Aaron, 2026-12-17).
 8. **Compaction tripwire.** The orchestrator can't see Claude context, so
    an agent that gets auto-compacted reports it itself, through the
    feedback collector. **Removed from `common.md` (Aaron, 2026-12-16)**:
@@ -642,7 +644,9 @@ prompt and into code.
   - The scoper's model assignments are **binding**. The lead hands each
     subtask to its assigned model, and doing one itself needs an
     escalation with a reason. The scoper is better placed to choose
-    models than the lead.
+    models than the lead. *(Superseded in part, Aaron, 2026-12-17: the
+    scoper's assignment of sub-issues to implementers stays binding, but
+    the lead picks the model each implementer runs on. See F1.)*
   - If an implementer fails the same subtask twice, the next step is the
     lead's call (re-brief, split, or do it itself), stated in its summary
     comment (Aaron, 2026-12-16).
@@ -701,12 +705,17 @@ prompt and into code.
   - **Fix rounds delegate (Aaron, 2026-12-17).** `lead.md` gets strong
     guidance to hand review and CI fixes to implementers and scouts, in
     parallel when findings touch different files and in order when they
-    share files. The lead decides, briefs, verifies and integrates;
-    fixing a finding itself needs a reason in its summary comment.
+    share files. The lead decides, briefs, verifies and integrates.
+    Fixing a finding itself needs a reason in its summary comment: that
+    rule is the lead's drafting, softer than a sub-issue (where doing it
+    yourself needs a `NEEDS_HUMAN`). Aaron hasn't said whether it's strong
+    enough.
     `spawn-args.py` gained `--fix <name>` for implementers, since fixes
-    aren't sub-issues. Rejected: having the reviewer label each finding's
-    fix difficulty or suggest a model (the lead's proposal). The reviewer
-    grades consequence only; routing is out of scope for that role.
+    aren't sub-issues. Rejected: mapping P1–P4 to models (Aaron's first
+    idea, dropped: severity doesn't predict how hard a fix is), and having
+    the reviewer label each finding's fix difficulty or suggest a model
+    (the lead's proposal). The reviewer grades consequence only; routing
+    is out of scope for that role.
     Which model suits which fix is a separate research session of
     Aaron's (F1).
 - [x] **R7 The escalation rules don't match what agents did.** No agent used
@@ -995,6 +1004,24 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
       *(Aaron, 2026-12-17:)* A separate research session on model usage
       hints a lead reads when it decides which helper model takes which
       fix or sub-issue (`lead.md` TODO).
+      **Decided (Aaron, 2026-12-17): helpers' models come out of the
+      package.** The agent that spawns a helper decides its model, guided
+      by those hints; `spawn-args.py` stops taking it from
+      `package.roles`. Aaron named the lead and the merger. Not built yet.
+      Open:
+  - How the agent names the model. The lead proposes a list resolved at
+    the start of the run and recorded in the setup file, so a spawn passes
+    `--model deepseek --thinking max` and the script fills in the exact
+    provider string and mode. The alternative is free choice: the agent
+    passes the exact provider string. Free choice skips Aaron's one-time
+    confirmation of billing routes (`models.md`), and `poll.py` only
+    watches the quotas of models listed in the setup file.
+  - Scope. The merger's only spawn is its merge reviewer, which checks the
+    merger's own work. The lead proposes keeping that model in the
+    package, and letting the scoper pick models for its scouts. Every
+    role the orchestrator spawns stays in the package.
+  - The hints doc's path. The scoper's "Model notes" input
+    (`roles/scoper.md`) is a placeholder waiting for it.
 - [x] **F2** Decompose work so DeepSeek does most of the implementation and
       Opus integrates and reviews. Research software-construction methods
       that fit this. *(Settled by R3 and R4.)*
@@ -1069,7 +1096,13 @@ Aaron no longer reviews code himself, so review is the last line of defense.
   - Whole change versus new range only in fix rounds (A7: new-range
     rounds never revisit round 1's misses).
   - A severity rubric (A7 §2.6). The lead's no-review nits-only round
-    depends on it (R6, 2026-12-17).
+    depends on it (R6, 2026-12-17). Two proposals from the lead
+    (2026-12-17), drawn from the Opus reviewers' own reasoning in the
+    cobrowser re-grading (session 05e27304): a finding is P3 only if it
+    can't misbehave on a normal path (it fails closed, heals itself, needs
+    someone to edit state by hand, or a downstream issue's tests would
+    catch it), and briefs say `Nit`, never "P3 (nit)": cobrowser's briefs
+    folded nits into P3, and only 27 of 113 P3s were true nits (G10).
   - Overlaps G1 (reviewer prompt), G5 and G8.
 - [ ] **G10** Research how findings were classified (P1–P4, nits) in
       cobrowser. Does classification need better prompting? The answer
@@ -1097,7 +1130,8 @@ Aaron no longer reviews code himself, so review is the last line of defense.
 - [x] **H1** Do we need other roles? Candidates from the items above:
       planner (E1), sizer (E2), architect (E3), integrator (F2).
       *(Aaron, 2026-12-15:)* Roles are model-agnostic, with a separate
-      role-to-model mapping Aaron maintains. Roles so far: orchestrator,
+      role-to-model mapping Aaron maintains (except helpers, whose spawner
+      picks their model: F1, 2026-12-17). Roles so far: orchestrator,
       scoper (R3; covers planner and sizer), lead (the worker that owns a
       sub-issue), scout (R4), implementer (a subagent doing one subtask),
       reviewer, merger (R8; was rebaser), merge reviewer. G6's
