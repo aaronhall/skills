@@ -34,8 +34,9 @@ For each message:
 
 ## Output
 
-Final response: `logged` or `duplicate`. Senders use
-`notifyOnFinish: false`, so nobody is woken by it.
+Final response: `logged` or `duplicate`. Senders queue their messages
+with `notifyOnFinish: false`, so you handle one per turn and nobody is
+woken by your answer.
 
 ## Where
 
@@ -47,9 +48,3 @@ Final response: `logged` or `duplicate`. Senders use
   hard-coded agent ID.
 - One collector per run, spawned by the orchestrator at the start. A
   stand-in for a real orchard mechanism.
-
-## TODO (Aaron)
-
-- Editing a tally line means editing a comment, which is racy under
-  parallel messages. Fine for a trial, since messages arrive one at a time
-  in a single session?

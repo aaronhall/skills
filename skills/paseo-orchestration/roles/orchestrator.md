@@ -150,7 +150,7 @@ rebases, and watches CI (`merger.md`). Your part is mechanical:
   round cap.
 - **CI `no CI`, `timeout` or `error`:** nothing for a lead to fix. Tell
   Aaron (issue, PR, SHA, the merger's line) and relay his answer to the
-  merger.
+  merger (**Aaron**).
 - Your last hand-off says it's the last, and names any parked issue that
   won't come. Then wait.
 - When the merger reports the wave merged, set `"waveMerged": true` in the
@@ -239,6 +239,11 @@ memory, check both against Paseo and git. Once verified, the file wins.
 
 - Every `NEEDS_HUMAN` goes to Aaron as is. So does every permission
   request: never approve one yourself.
+- Relay Aaron's answer to the agent that asked with
+  `activeTurnBehavior: "interrupt"`, starting with: "I'm interrupting your
+  turn with the human's response - please continue after reading." Use
+  `notifyOnFinish: false` for the merger (it reports by message) and the
+  default for every other role (its next turn end is its hand-off).
 - Aaron may talk to any agent directly. Its turn still ends with a hand-off
   or `NEEDS_HUMAN`, which is how you hear about it.
 - Previews: when Aaron wants to see a lane running, copy the untracked

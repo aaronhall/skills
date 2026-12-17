@@ -25,8 +25,9 @@ evidence only.
    target), start from `git show --remerge-diff <new-head>`, which shows
    only what the resolution changed. Then read each conflicted file at
    the new head against both sides.
-3. You may ask a landed lead what its change was for, directly, the same
-   way the merger does.
+3. You may ask a landed lead what its change was for, directly:
+   `send_agent_prompt` with `activeTurnBehavior: "queue"` and the default
+   notify, then end your turn with `WAITING` (`common.md`).
 
 Findings that fail the review:
 

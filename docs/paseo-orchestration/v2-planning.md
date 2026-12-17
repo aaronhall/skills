@@ -53,8 +53,7 @@ happens in its own session.
   (step 5).
 - **Before the first run (proposed by the lead, 2026-12-16; not yet
   decided by Aaron):**
-  - The messaging scrub and the harness-specific audit (the two open
-    to-dos below).
+  - Settle the two messaging questions still open from the scrub (below).
   - Turn the nit-fixer off for the first run: `nit-guard.py` is parked so
     nothing checks its diff, there's no severity rubric until G9, and G10
     found only 27 of 113 P3s were true nits. Until G9, nits take the
@@ -67,16 +66,55 @@ happens in its own session.
   - When `v2` merges to `main` (`main` is what installs): Aaron will
     decide.
 - **Open to-dos:**
-  - **Scrub every prompt's messaging (Aaron).** For each message an agent
-    sends, decide its delivery: `steer` (Paseo's default from an agent:
-    joins the running turn, and is lost if that turn stops before reading
-    it), `queue` (waits for the turn to end) or `interrupt`. Most handoffs
-    should be `queue`. From a script with no agent identity, `paseo send`
-    defaults to `interrupt` (`paseo send --help`), so scripts must pass
-    `--behavior queue`.
-  - **Audit prompts and scripts for harness-specific mechanics** (the law
-    above). Known so far: the compaction self-report (`common.md`, first
-    pass assumption 8) assumes an agent can tell it was compacted.
+  - **Messaging scrub: done (Aaron's rulings, 2026-12-16).** Every
+    message an agent sends now names its delivery: `steer` (Paseo's
+    default from an agent: joins the running turn, lost if that turn stops
+    before reading it), `queue` (waits for the turn to end) or
+    `interrupt`. Scripts already passed `--behavior queue`.
+    - Feedback to the collector: `queue`, notices off. One message per
+      turn, which also settled the tally-edit race TODO.
+    - Merger → lead and merge reviewer → landed lead questions: `queue`,
+      notices on. The asker then ends its turn with the new
+      `WAITING: <agent ID> <what you asked>` ending (`common.md`), and a
+      spawner that sees `WAITING` ends its turn with one word.
+    - Aaron's answers relayed by the orchestrator: `interrupt`, opening
+      with "I'm interrupting your turn with the human's response - please
+      continue after reading."
+    - Takeover steers stay as they are: takeovers aren't a v2 concern.
+    - **Open: the orchestrator's nudge** (`orchestrator.md`, **When
+      something is stuck**, steps 2 and 4; carried over from v1). Aaron
+      asked for its context before ruling.
+    - **Open: how a lead answers a question after its hand-off.** Aaron
+      believed the lead's answer would also wake the orchestrator. Paseo's
+      source (Lunar at `v0.21.1`; this file is unchanged at `v0.21.3`,
+      `packages/server/src/server/agent/finish-subscriptions/`) says not:
+      each finish subscription is tied to one message and ends after its
+      final notice, so the orchestrator's spawn subscription ended at the
+      hand-off. When an agent ends a turn with queued messages or agents
+      it's waiting on, its subscribers get one interim notice ("you will
+      be notified again when it settles") and a final one later. Not
+      tested live. `lead.md` still has no rule for answering.
+  - **Harness audit: done (2026-12-16).** The compaction self-report is
+    removed from `common.md`; the sizing target in `scoper.md` stays
+    until Aaron reviews the scoper. Follow-ups:
+    - **Paseo tooling only (Aaron).** Strong prompts in `common.md` and
+      every role file so agents use only Paseo tooling: never the
+      harness's own subagents, background tasks, monitors or scheduled
+      wake-ups. Claude Code inside Paseo has both its own subagent tool
+      and background shell (verified), so a Claude lead could run its
+      scouts as Claude subagents on Claude models, unlabelled and
+      invisible to `poll.py`. `reviewer.md`'s "No subagents" doesn't say
+      which kind it means. With it, an open question (Aaron): are there
+      cases where an agent needs Paseo MCP because the CLI has no
+      equivalent? And are CLI calls actually cheaper than MCP calls for
+      Paseo? Also unverified: whether Paseo-spawned pi agents get Paseo's
+      MCP tools (package C runs leads and the merger on pi; on the
+      macbook pi loads MCP through `pi-mcp-adapter`).
+    - **Review `gate.py`'s mechanics (Aaron isn't sure they're right).**
+      Its 590 s wait cap (`gate.py:85`) comes from Claude Code's 600 s
+      shell limit; pi's and Codex's limits are unknown.
+    - **Move `.pi/paseo-orchestration` to `.paseo-orchestration` in the
+      project root.** The state directory is named after the pi harness.
   - `docs/orch-v2-research/all-agents.json` (see Housekeeping; Aaron is
     leaving it as is).
 
@@ -149,7 +187,8 @@ the files as well, as a TODO or plainly.
    reviewer model. Packages A–C are otherwise v1's, translated to roles.
 8. **Compaction tripwire.** The orchestrator can't see Claude context, so
    an agent that gets auto-compacted reports it itself, through the
-   feedback collector.
+   feedback collector. **Removed from `common.md` (Aaron, 2026-12-16)**:
+   it's harness-specific. The sizing target in `scoper.md` stays.
 9. **State file.** v2 layout in `roles/orchestrator.md`, keyed by
    issue (sub-issues are the lead's, R3 revision), with an `owner` field for manual handoffs (R1).
 10. **Tracking issue** is kept as an optional setup item, with a TODO

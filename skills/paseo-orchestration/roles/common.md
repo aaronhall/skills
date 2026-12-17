@@ -10,17 +10,24 @@ directory, and the run's package with each role's resolved model.
 
 ## Turns and messages
 
-- Your turn ends only with your role's hand-off or `NEEDS_HUMAN: <what>`.
-  Ending a turn notifies whoever spawned you, so a turn that ends early
-  wakes them for nothing. This holds when Aaron talks to you directly too.
+- Your turn ends only with your role's hand-off, `NEEDS_HUMAN: <what>`,
+  or `WAITING: <agent ID> <what you asked>` while you wait for a reply you
+  asked for. Ending a turn notifies whoever spawned you, so a turn that
+  ends early wakes them for nothing. This holds when Aaron talks to you
+  directly too.
 - The hand-off is your turn's final response. Never also send it as a
   message.
 - When you message another agent and don't need a reply (the feedback
   collector, an informational note), send it with `notifyOnFinish: false`.
   The default subscribes you to that agent's turn ends.
-- When you need a reply (a merger asking a lead), keep the default and
-  wait for the notice. Never `sleep`-loop or poll. Any wait you hold has a
-  bound (timeout, max iterations).
+- When you need a reply (a merger asking a lead), send with
+  `activeTurnBehavior: "queue"` and the default `notifyOnFinish`, then end
+  your turn with `WAITING`. The other agent's finish notice brings the
+  reply. Never `sleep`-loop or poll. Any wait you hold has a bound
+  (timeout, max iterations).
+- If a helper you spawned ends with `WAITING`, or Paseo tells you it's
+  still waiting on other agents, end your turn with one word. You'll be
+  notified again when it's done.
 - Until Paseo can unsubscribe from finish notices (B4, a Lunar change): if
   a finish notice wakes you and nothing in it is addressed to you, reply
   with one word and end the turn.
@@ -92,15 +99,13 @@ or printed. When a key must be checked, check it by name only.
 - Keep tool output small: select fields, cap lines, never dump full JSON.
 - If a read comes back truncated or as a pointer, re-fetch a narrower
   range. A read you didn't see doesn't count as read.
-- If your context gets auto-compacted, your task was too big. Send that to
-  the feedback collector, then carry on.
 
 ## Feedback
 
 When something in your role file was wrong, missing, or in your way, or you
 learned a lesson the next agent should know, send one line to the feedback
 collector (the agent labelled `role=feedback-collector`) with
-`notifyOnFinish: false`:
+`activeTurnBehavior: "queue"` and `notifyOnFinish: false`:
 
 `FEEDBACK: <your role> | <project> | <what happened> | <suggested fix>`
 

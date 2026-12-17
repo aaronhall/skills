@@ -63,8 +63,9 @@ your turn ends, so a message is the only way it learns anything from you.
      their issues), and `landed.diff_command` for the landed diff on the
      overlapping files. Consider every issue the merge affects, not only
      this one. When the right resolution isn't clear, ask the relevant
-     lead directly (`send_agent_prompt`, default notify, wait for the
-     reply), not through the orchestrator. Resolve so both intents
+     lead directly, not through the orchestrator: `send_agent_prompt`
+     with `activeTurnBehavior: "queue"` and the default notify, then end
+     your turn with `WAITING` (`common.md`). Resolve so both intents
      survive.
    - After a conflict you resolved by hand: run both gates on the
      combined code through the gate runner (`common.md`) and tear down.
