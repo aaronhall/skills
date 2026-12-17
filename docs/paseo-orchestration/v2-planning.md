@@ -70,7 +70,9 @@ happens in its own session.
     message an agent sends now names its delivery: `steer` (Paseo's
     default from an agent: joins the running turn, lost if that turn stops
     before reading it), `queue` (waits for the turn to end) or
-    `interrupt`. Scripts already passed `--behavior queue`.
+    `interrupt`. Scripts already passed `--behavior queue`. (The
+    finish-notice parts below, notices on for questions and the `WAITING`
+    ending, are superseded by the protocol decision further down.)
     - Feedback to the collector: `queue`, notices off. (Correction: this
       does *not* give one message per turn. Queued messages that reach a
       busy agent are merged into its next turn; see the protocol decision
@@ -130,11 +132,21 @@ happens in its own session.
       between roles goes through `send.py`. A role reports by sending a
       queued message (hand-off, `NEEDS_HUMAN`, report) and then ends its
       turn. This is the merger's existing pattern, now applied to all.
-    - **The exception.** A lead's own helpers (scouts, implementers) keep
+    - **The exception: helpers (Aaron).** A helper is an agent that talks
+      only to its spawner: a lead's scouts and implementers. They keep
       Paseo's default: the lead spawns them with notices on and reads
       their final response. They use `send.py` only for `FEEDBACK`. The
       orchestrator never subscribes to the lead, so following inside a
       lead's team can't reach it.
+    - **The merge reviewer is a role, not a helper (lead's
+      recommendation; Aaron asked, not yet confirmed).** The merger keeps
+      spawning it, rather than the orchestrator: an orchestrator-run merge
+      review would add three hops per hand-resolved conflict, fill the
+      blind orchestrator's context with merge details it can't judge, and
+      hold the wave PR behind the orchestrator's queue. Its verdict is in a
+      review file on disk, so it stays auditable. It isn't a helper because
+      it asks landed leads questions, so the merger spawns it with notices
+      off and it sends its verdict to the merger with `send.py`.
     - **`send.py`** (written, 15 unit tests, live round trip 2026-12-16;
       Aaron to review): always `paseo send --behavior queue --no-wait`,
       run with the agent's own `PASEO_AGENT_ID`, so Paseo names the sender.
@@ -153,20 +165,30 @@ happens in its own session.
       (`agent-messages/delivery.ts`: a 2 s quiet window, 10 s at most).
       Every role must handle several messages in one wake-up.
     - **What it costs.** Errors and permission prompts no longer arrive
-      as notices; `poll.py` catches them, along with an agent that went
-      idle without reporting, after up to its interval plus grace
-      (defaults 120 s + 300 s). And the hand-off becomes a tool call the
-      model has to make rather than its final response, which the
+      as notices, so `poll.py` reports them: at once, on its next sweep
+      (default every 120 s). An agent that went idle without reporting is
+      reported after the grace period as well (default 300 s), since its
+      report may still be on its way. And the hand-off becomes a tool call
+      the model has to make rather than its final response, which the
       harness guarantees. Unknown how often pi or DeepSeek models forget.
-    - **Still to do.** Update the role files (`common.md`, `orchestrator.md`,
-      `lead.md`, `scoper.md`, `reviewer.md`, `nit-fixer.md`,
-      `merger.md`, `merge-reviewer.md`, `feedback-collector.md`) and
-      `SKILL.md`. Make `spawn-args.py` set `notifyOnFinish: false` for
-      every role except scouts and implementers, and replace its
-      `handoff` subcommand with `send.py`. Change `poll.py`'s "idle without
-      a finish notice" finding to "idle without reporting". Decide whether
-      `poll.py`, `ci-wait.py` and `gate.py` send their wake-ups through
-      `send.py` as well (they send as no agent today).
+    - **Background scripts stay as they are (Aaron).** `poll.py`,
+      `ci-wait.py` and `gate.py` keep waking agents with an agentless
+      `paseo send --behavior queue`; they aren't agent-to-agent messages.
+    - **Done (`564058a`).** `spawn-args.py spawn` sets `notifyOnFinish`
+      true only for scouts and implementers. `spawn-args.py handoff` prints
+      the one-line hand-off as plain text, piped to `send.py --kind
+      HANDOFF --message-file -`, and no longer takes `--merger`. `poll.py`
+      reports lane agents' errors and permission prompts at once (the
+      merger's already were), and its wording says "stopped without
+      reporting" instead of "the finish notice may have dropped".
+    - **In progress.** An Opus subagent (high effort) is moving the role
+      files and `SKILL.md` onto the protocol, folding in two corrections:
+      the feedback collector may get several messages in one turn, and
+      `common.md` says one wake-up can carry several messages.
+    - **Still open.** Aaron reviews `send.py`, including its message kinds,
+      which are the protocol's vocabulary. Confirm the merge reviewer
+      ruling above. The smoke run should check how often agents forget to
+      send their report, and that pi agents can run `send.py`.
   - **Harness audit: done (2026-12-16).** The compaction self-report is
     removed from `common.md`; the sizing target in `scoper.md` stays
     until Aaron reviews the scoper. Follow-ups:
@@ -1056,6 +1078,12 @@ Aaron no longer reviews code himself, so review is the last line of defense.
       every line costs orchestrator context (B1).
 
 ## Housekeeping (decided 2026-12-16)
+
+- Branch naming: Git can't create `v2/<name>` while a branch named `v2`
+  exists (`v2` would be both a branch and a folder of branches), so this
+  session's branch is `v2-interagent-messaging-mechanics`. For the
+  slash style, `v2` itself would need a new name first (for example
+  `v2/main`); it's pushed and checked out in another worktree.
 
 - `docs/` is committed to this public repo (Aaron's call, after weighing
   that it names cobrowser and includes agent IDs, costs, fedora paths and
