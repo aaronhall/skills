@@ -32,7 +32,7 @@ Exit codes: 0 ok | 2 bad input / old text not unique / not found / invariant
 failed (nothing written) | 3 post-write mismatch, original restored |
 4 post-write mismatch AND restore failed (issue is damaged; saved copy path is
 printed) | 5 body changed concurrently (nothing written) | 6 check mismatch |
-7 gh failure.
+7 gh failure, or `gh issue view` printed no JSON body.
 """
 import argparse
 import datetime
@@ -67,7 +67,14 @@ def gh(*args, check=True):
 def fetch_body(repo, issue):
     import json
     out = gh("--repo", repo, "issue", "view", str(issue), "--json", "body")
-    return json.loads(out)["body"]
+    try:
+        body = json.loads(out)["body"]
+    except (ValueError, KeyError, TypeError):
+        body = None
+    if not isinstance(body, str):
+        sys.stderr.write(f"tick-issue: gh issue view printed no JSON body: {out.strip()[:120]!r}\n")
+        sys.exit(7)
+    return body
 
 
 def write_body(repo, issue, path):
@@ -162,14 +169,18 @@ def stamp():
 
 
 def save(path_prefix, text):
-    path = f"{path_prefix}.md"
-    i = 1
-    while os.path.exists(path):
-        i += 1
-        path = f"{path_prefix}-{i}.md"
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(text)
-    return path
+    """Write text to a new file; exclusive create, so a concurrent run's backup is never overwritten."""
+    path, i = f"{path_prefix}.md", 1
+    while True:
+        try:
+            fh = open(path, "x", encoding="utf-8", newline="")
+        except FileExistsError:
+            i += 1
+            path = f"{path_prefix}-{i}.md"
+            continue
+        with fh:
+            fh.write(text)
+        return path
 
 
 def guarded_write(repo, issue, orig, result, tmpdir):

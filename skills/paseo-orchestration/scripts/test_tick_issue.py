@@ -2,7 +2,11 @@
 """Tests for tick-issue.py.  Run:  python3 -m unittest -v test_tick_issue.py  (from this dir)"""
 import importlib.util
 import io
+import json
 import os
+import runpy
+import shutil
+import sys
 import contextlib
 import tempfile
 import unittest
@@ -267,6 +271,205 @@ class Commands(unittest.TestCase):
         self.assertEqual(code, 6)
         self.assertIn("DRIFT", err)
 
+
+    def run_with_files(self, fake, cmd, **files):
+        """run_main with each keyword written to a temp file and passed as --<key>-file."""
+        with tempfile.TemporaryDirectory() as d:
+            argv = [cmd]
+            for key, text in files.items():
+                path = os.path.join(d, key)
+                with open(path, "w", encoding="utf-8", newline="") as fh:
+                    fh.write(text)
+                argv += [f"--{key.replace('_', '-')}", path]
+            return self.run_main(fake, *argv)
+
+    def test_tick_reads_old_and_new_from_files_verbatim(self):
+        fake = FakeIssue(FIXTURE)
+        code, _, err, _ = self.run_with_files(fake, "tick", old_file=OLD, new_file=NEW)
+        self.assertEqual(code, 2)  # whole-body OLD is ambiguous: proves the file text was used as OLD
+        self.assertIn("exactly once in the whole body (found 4)", err)
+        body = "x\n  - [ ] only\ny\n"
+        fake = FakeIssue(body)
+        code, _, err, _ = self.run_with_files(fake, "tick", old_file="  - [ ] only", new_file="  - [x] only\n  - [ ] more")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(fake.body, "x\n  - [x] only\n  - [ ] more\ny\n")
+
+    def test_tick_without_old_is_refused_before_fetching(self):
+        fake = FakeIssue(FIXTURE)
+        code, _, err, _ = self.run_main(fake, "tick", "--new", NEW)
+        self.assertEqual(code, 2)
+        self.assertIn("--old or --old-file is required", err)
+        self.assertEqual((fake.fetches, fake.writes), (0, 0))
+
+    def test_unreadable_old_file_exits_2_with_the_os_error(self):
+        fake = FakeIssue(FIXTURE)
+        code, _, err, _ = self.run_main(fake, "tick", "--old-file", "/nonexistent/old.md", "--new", NEW)
+        self.assertEqual(code, 2)
+        self.assertIn("tick-issue: ", err)
+        self.assertIn("/nonexistent/old.md", err)
+        self.assertEqual(fake.writes, 0)
+
+    def test_set_identical_body_writes_nothing(self):
+        fake = FakeIssue(FIXTURE)
+        code, out, _, saved = self.run_with_files(fake, "set", body_file=FIXTURE.rstrip("\n"))
+        self.assertEqual(code, 0)
+        self.assertIn("already identical", out)
+        self.assertEqual(fake.writes, 0)
+        self.assertEqual(saved, {})
+
+    def test_check_reports_heading_drift_alone(self):
+        code, _, err, _ = self.run_main(FakeIssue(FIXTURE), "check", "--expect-headings", "3")
+        self.assertEqual(code, 6)
+        self.assertIn("headings 2 != expected 3", err)
+        self.assertNotIn("lanes", err)
+
+    def test_check_without_expectations_only_reports(self):
+        code, out, err, _ = self.run_main(FakeIssue(""), "check")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.strip(), "headings=0 lanes=0 lines=0 bytes=0")
+
+
+class Pieces(unittest.TestCase):
+    def test_same_length_result_with_an_extra_line_is_rejected(self):
+        good = ti.compute_tick(FIXTURE, OLD, NEW, anchor="**#9** Plan contract")
+        bad = good.replace("keep me", "keep\nme")  # same length, one more line
+        with self.assertRaisesRegex(ti.Refuse, "line count"):
+            ti.verify_tick(FIXTURE, bad, OLD, NEW)
+
+    def test_save_never_overwrites_an_earlier_backup(self):
+        with tempfile.TemporaryDirectory() as d:
+            prefix = os.path.join(d, "issue-1-pre-T")
+            first = ti.save(prefix, "first")
+            second = ti.save(prefix, "second")
+            third = ti.save(prefix, "third")
+            self.assertEqual([os.path.basename(p) for p in (first, second, third)],
+                             ["issue-1-pre-T.md", "issue-1-pre-T-2.md", "issue-1-pre-T-3.md"])
+            with open(first, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "first")
+
+    def test_save_never_overwrites_a_backup_created_concurrently(self):
+        """Another run creates the same name after we chose it: exclusive create moves us to the next name."""
+        real_open = open
+        with tempfile.TemporaryDirectory() as d:
+            prefix = os.path.join(d, "issue-1-pre-T")
+
+            def racing_open(path, mode="r", *args, **kwargs):
+                if mode == "x" and path == prefix + ".md":
+                    with real_open(path, "w", encoding="utf-8") as other:
+                        other.write("other run")
+                return real_open(path, mode, *args, **kwargs)
+
+            with mock.patch.object(ti, "open", racing_open, create=True):
+                path = ti.save(prefix, "ours")
+            self.assertEqual(os.path.basename(path), "issue-1-pre-T-2.md")
+            with real_open(prefix + ".md", encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "other run")
+            with real_open(path, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "ours")
+
+
+FAKE_GH = """#!{python}
+import json, os, shutil, sys
+d = os.environ["FAKE_GH_DIR"]
+args = sys.argv[1:]
+with open(os.path.join(d, "argv.jsonl"), "a", encoding="utf-8") as f:
+    f.write(json.dumps(args) + "\\n")
+fail = os.environ.get("FAKE_GH_FAIL")
+if fail and fail in args:
+    sys.stderr.write("HTTP 502: Bad Gateway\\n")
+    sys.exit(1)
+state = os.path.join(d, "body.md")
+if "view" in args:
+    with open(state, encoding="utf-8", newline="") as f:
+        print(json.dumps({{"body": f.read()}}))
+elif "edit" in args:
+    shutil.copyfile(args[args.index("--body-file") + 1], state)
+"""
+
+
+class GhPlumbing(unittest.TestCase):
+    """The real gh(), fetch_body() and write_body(), against a fake `gh` first on PATH."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="tick-issue-gh-")
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        self.bin = os.path.join(self.dir, "bin")
+        self.tmp = os.path.join(self.dir, "tmp")
+        os.mkdir(self.bin)
+        os.mkdir(self.tmp)
+        gh = os.path.join(self.bin, "gh")
+        with open(gh, "w", encoding="utf-8") as fh:
+            fh.write(FAKE_GH.format(python=sys.executable))
+        os.chmod(gh, 0o755)
+        with open(os.path.join(self.dir, "body.md"), "w", encoding="utf-8", newline="") as fh:
+            fh.write(FIXTURE)
+        env = {"PATH": self.bin + os.pathsep + os.environ.get("PATH", ""), "FAKE_GH_DIR": self.dir}
+        for patcher in (mock.patch.dict(os.environ, env), mock.patch("tempfile.gettempdir", return_value=self.tmp)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def body(self):
+        with open(os.path.join(self.dir, "body.md"), encoding="utf-8", newline="") as fh:
+            return fh.read()
+
+    def calls(self):
+        with open(os.path.join(self.dir, "argv.jsonl"), encoding="utf-8") as fh:
+            return [json.loads(line) for line in fh]
+
+    def run_main(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ti.main([argv[0], "--repo", "o/r", "--issue", "26", *argv[1:]])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_tick_through_gh_passes_repo_on_every_call_and_verifies(self):
+        code, out, err = self.run_main(*Commands.TICK)
+        self.assertEqual(code, 0, err)
+        self.assertIn("OK: #26 updated and verified", out)
+        self.assertEqual(self.body(), ti.compute_tick(FIXTURE, OLD, NEW, anchor="**#9** Plan contract"))
+        view = ["--repo", "o/r", "issue", "view", "26", "--json", "body"]
+        calls = self.calls()
+        self.assertEqual([c[:5] for c in calls], [view[:5], view[:5], ["--repo", "o/r", "issue", "edit", "26"], view[:5]])
+        self.assertEqual(calls[0], view)
+        self.assertEqual(calls[2][5], "--body-file")
+        self.assertTrue(calls[2][6].startswith(os.path.join(self.tmp, "issue-26-new-")))
+
+    def test_gh_failure_exits_7_naming_the_command_and_its_error(self):
+        os.environ["FAKE_GH_FAIL"] = "edit"
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+                self.assertRaises(SystemExit) as cm:
+            ti.main(list(Commands.TICK[:1]) + ["--repo", "o/r", "--issue", "26", *Commands.TICK[1:]])
+        self.assertEqual(cm.exception.code, 7)
+        self.assertEqual(err.getvalue().strip(), "tick-issue: gh --repo o/r issue failed: HTTP 502: Bad Gateway")
+        self.assertEqual(self.body(), FIXTURE)
+
+    def test_view_output_without_a_json_body_exits_7_in_one_line(self):
+        for printed in ("<html>502 Bad Gateway</html>", '{"title": "x"}', '{"body": null}', "[1]"):
+            with self.subTest(printed=printed), \
+                    mock.patch.object(ti, "gh", return_value=printed + "\n"), \
+                    contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as cm:
+                ti.fetch_body("o/r", 26)
+            self.assertEqual(cm.exception.code, 7)
+            self.assertEqual(err.getvalue(), f"tick-issue: gh issue view printed no JSON body: {printed!r}\n")
+
+    def test_gh_missing_from_path_exits_with_a_message(self):
+        os.environ["PATH"] = os.path.join(self.dir, "empty")
+        with self.assertRaises(SystemExit) as cm:
+            ti.fetch_body("o/r", 26)
+        self.assertEqual(cm.exception.code, "tick-issue: `gh` not found on PATH")
+
+    def test_gh_failure_is_ignored_when_check_is_off(self):
+        os.environ["FAKE_GH_FAIL"] = "view"
+        self.assertEqual(ti.gh("--repo", "o/r", "issue", "view", "26", check=False), "")
+
+    def test_runs_as_main_and_exits_with_mains_code(self):
+        argv = [os.path.join(HERE, "tick-issue.py"), "check", "--repo", "o/r", "--issue", "26", "--expect-lanes", "4"]
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out, \
+                self.assertRaises(SystemExit) as cm:
+            runpy.run_path(argv[0], run_name="__main__")
+        self.assertEqual(cm.exception.code, 0)
+        self.assertIn("lanes=4", out.getvalue())
 
 if __name__ == "__main__":
     unittest.main()
