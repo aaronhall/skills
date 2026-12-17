@@ -45,12 +45,12 @@ best guesses.
 | Role | Model | Thinking |
 |---|---|---|
 | Scoper | `opus` | `xhigh` |
-| Scout | `deepseek` | `max` |
-| Implementer | `deepseek` | `max` |
-| Nit-fixer | `deepseek` | `max` |
+| Scout | `deepseek` | `high` |
+| Implementer | `deepseek` | `high` |
+| Nit-fixer | `deepseek` | `high` |
 | Merger | the package's lead model | the lead's |
 | Merge reviewer | the package's last-stage reviewer model | that stage's |
-| Feedback collector | `deepseek` | `max` |
+| Feedback collector | `deepseek` | `high` |
 
 ## Packages
 
@@ -58,11 +58,11 @@ TODO (Aaron, F3): expand and define these better. Only A ran in cobrowser.
 
 ### A: Opus leads, Sonnet loop
 
-Lead: `opus`, `high | xhigh` (ask).
+Lead: `opus`, `high`.
 
 | Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
 |---|---|---|---|---|---|---|
-| 1 | `loop` | `sonnet` | `xhigh` | `discretion` | 4 | r1–r4 |
+| 1 | `loop` | `sonnet` | `high` | `discretion` | 4 | r1–r4 |
 
 ### B: Sonnet leads, DeepSeek pass, Opus loop
 
@@ -70,12 +70,12 @@ Lead: `sonnet`, `xhigh`.
 
 | Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
 |---|---|---|---|---|---|---|
-| 1 | `pass` | `deepseek` | `max` | `discretion` | 1 | r1 |
+| 1 | `pass` | `deepseek` | `high` | `discretion` | 1 | r1 |
 | 2 | `loop` | `opus` | `xhigh` | `binding` | 3 | r2–r4 |
 
 ### C: DeepSeek leads, Spark loop, Sonnet loop
 
-Lead: `deepseek`, `max`.
+Lead: `deepseek`, `high`.
 
 | Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
 |---|---|---|---|---|---|---|

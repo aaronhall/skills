@@ -7,7 +7,7 @@ Packages (`packages.md`) name models by shorthand, and Aaron changes them often.
 | `spark` | `pi` | `opencode-go` | `muse-spark-1.3-contributor` | `xhigh` default; Aaron rarely overrides |
 | `opus` | `claude` | — | `claude-opus-5-5` | the package or Aaron specifies; ask if missing |
 | `sonnet` | `claude` | — | `claude-sonnet-5-5` | the package or Aaron specifies; ask if missing |
-| `deepseek` / `dsf` | `pi` | `opencode-go` | `deepseek-v4.1-flash` | `max` default; Aaron may override |
+| `deepseek` / `dsf` | `pi` | `opencode-go` | `deepseek-v4.1-flash` | `high` default; Aaron may override |
 
 Columns:
 
