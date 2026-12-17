@@ -53,7 +53,7 @@ happens in its own session.
   (step 5).
 - **Before the first run (proposed by the lead, 2026-12-16; not yet
   decided by Aaron):**
-  - Settle the two messaging questions still open from the scrub (below).
+  - Move every role onto the `send.py` protocol (below).
   - Turn the nit-fixer off for the first run: `nit-guard.py` is parked so
     nothing checks its diff, there's no severity rubric until G9, and G10
     found only 27 of 113 P3s were true nits. Until G9, nits take the
@@ -71,8 +71,11 @@ happens in its own session.
     default from an agent: joins the running turn, lost if that turn stops
     before reading it), `queue` (waits for the turn to end) or
     `interrupt`. Scripts already passed `--behavior queue`.
-    - Feedback to the collector: `queue`, notices off. One message per
-      turn, which also settled the tally-edit race TODO.
+    - Feedback to the collector: `queue`, notices off. (Correction: this
+      does *not* give one message per turn. Queued messages that reach a
+      busy agent are merged into its next turn; see the protocol decision
+      below. The tally-edit race TODO is still settled, because the
+      collector is the only agent that edits the log.)
     - Merger → lead and merge reviewer → landed lead questions: `queue`,
       notices on. The asker then ends its turn with the new
       `WAITING: <agent ID> <what you asked>` ending (`common.md`), and a
@@ -117,6 +120,53 @@ happens in its own session.
         chats and any merger question, until the lead hands off with no
         helpers still running. After that, a merger's question wakes only
         the merger. `lead.md` still has no rule for answering.
+      - Superseded by the protocol decision below.
+  - **Messaging protocol: no finish notices, every message through
+    `scripts/send.py` (Aaron, 2026-12-16).** Following, merged turns and
+    "who hears this turn" made finish notices too hard to predict, so v2
+    stops using them between roles.
+    - **The rule.** No role subscribes to another role's turns: every spawn
+      and every message between roles has notices off, and every message
+      between roles goes through `send.py`. A role reports by sending a
+      queued message (hand-off, `NEEDS_HUMAN`, report) and then ends its
+      turn. This is the merger's existing pattern, now applied to all.
+    - **The exception.** A lead's own helpers (scouts, implementers) keep
+      Paseo's default: the lead spawns them with notices on and reads
+      their final response. They use `send.py` only for `FEEDBACK`. The
+      orchestrator never subscribes to the lead, so following inside a
+      lead's team can't reach it.
+    - **`send.py`** (written, 15 unit tests, live round trip 2026-12-16;
+      Aaron to review): always `paseo send --behavior queue --no-wait`,
+      run with the agent's own `PASEO_AGENT_ID`, so Paseo names the sender.
+      Verified live: a command-line send from an agent shows the sender's
+      ID to the recipient and creates no subscription. Targets:
+      `orchestrator` (the wave state's `owner`), `feedback-collector` (by
+      label), or an agent ID. Kinds: `HANDOFF`, `NEEDS_HUMAN`, `REPORT`,
+      `QUESTION`, `ANSWER`, `RELAY` (orchestrator only: Aaron's answer),
+      `FEEDBACK` (collector only). It refuses wrong pairings, and a scout
+      or implementer sending anything but `FEEDBACK`. A `QUESTION` carries
+      the exact `send.py` command for answering it, and `send.py` tells the
+      sender what to do next ("End your turn now").
+    - **Merging (verified in Paseo's code, and live in test T6).** Queued
+      messages that reach a busy agent are delivered together as one
+      prompt in arrival order, each marked with its sender
+      (`agent-messages/delivery.ts`: a 2 s quiet window, 10 s at most).
+      Every role must handle several messages in one wake-up.
+    - **What it costs.** Errors and permission prompts no longer arrive
+      as notices; `poll.py` catches them, along with an agent that went
+      idle without reporting, after up to its interval plus grace
+      (defaults 120 s + 300 s). And the hand-off becomes a tool call the
+      model has to make rather than its final response, which the
+      harness guarantees. Unknown how often pi or DeepSeek models forget.
+    - **Still to do.** Update the role files (`common.md`, `orchestrator.md`,
+      `lead.md`, `scoper.md`, `reviewer.md`, `nit-fixer.md`,
+      `merger.md`, `merge-reviewer.md`, `feedback-collector.md`) and
+      `SKILL.md`. Make `spawn-args.py` set `notifyOnFinish: false` for
+      every role except scouts and implementers, and replace its
+      `handoff` subcommand with `send.py`. Change `poll.py`'s "idle without
+      a finish notice" finding to "idle without reporting". Decide whether
+      `poll.py`, `ci-wait.py` and `gate.py` send their wake-ups through
+      `send.py` as well (they send as no agent today).
   - **Harness audit: done (2026-12-16).** The compaction self-report is
     removed from `common.md`; the sizing target in `scoper.md` stays
     until Aaron reviews the scoper. Follow-ups:
