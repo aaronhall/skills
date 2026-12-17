@@ -49,7 +49,6 @@ SETUP = {
             "lead": {"provider": "claude/claude-sonnet-5-5", "thinkingOptionId": "xhigh", "modeId": "auto"},
             "scout": {"provider": "pi/opencode-go/deepseek-v4.1-flash", "thinkingOptionId": "max"},
             "implementer": {"provider": "pi/opencode-go/deepseek-v4.1-flash", "thinkingOptionId": "max"},
-            "nit-fixer": {"provider": "pi/opencode-go/deepseek-v4.1-flash", "thinkingOptionId": "max"},
             "merger": {"provider": "claude/claude-sonnet-5-5", "thinkingOptionId": "xhigh", "modeId": "auto"},
             "merge-reviewer": {"provider": "claude/claude-opus-5-5", "thinkingOptionId": "xhigh", "modeId": "auto"},
             "feedback-collector": {"provider": "pi/opencode-go/deepseek-v4.1-flash", "thinkingOptionId": "max"},
@@ -434,21 +433,6 @@ class ReviewFiles(Base):
         self.assertIn(f"`{self.reviews()}/12-r3.md`", self.rev()["initialPrompt"])
 
 
-class NitFixer(Base):
-    def test_message_carries_review_file_only(self):
-        a = self.spawn("nit-fixer", "--issue", "12", "--round", "4", "--review-file",
-                       "docs/reviews/12-r4.md", "--workspace", "ws-12")
-        self.assertEqual(a["initialPrompt"].split("\n"), [
-            self.head("nit-fixer", 12), "Review file (relative to your worktree): `docs/reviews/12-r4.md`."])
-        self.assertEqual(a["title"], "12 nit-fixer r4")
-        self.assertEqual(a["settings"], {"thinkingOptionId": "max"})
-        self.assertIs(a["notifyOnFinish"], False)
-
-    def test_refuses_a_stage(self):
-        self.refuse_spawn(2, "nit-fixer doesn't take --stage", "nit-fixer", "--issue", "12", "--round", "4",
-                          "--review-file", "f.md", "--workspace", "w", "--stage", "1")
-
-
 class Merger(Base):
     def merger(self, *extra):
         return self.spawn("merger", "--issues", "12,#14, 15", "--wave-branch", "wave/2026-12-16-1",
@@ -591,8 +575,28 @@ class Helpers(Base):
         self.refuse_spawn(2, "can't read --task-file", "scout", "--issue", "12",
                           "--task-file", os.path.join(self.tmp, "nope.md"))
 
-    def test_implementer_needs_its_sub_issue(self):
-        self.refuse_spawn(2, "implementer needs --sub-issue", "implementer", "--issue", "12",
+    def test_implementer_names_its_fix(self):
+        a = self.spawn("implementer", "--issue", "12", "--fix", "F2-F5", "--task-file", self.task("Fix F2, F5"))
+        self.assertEqual(a["initialPrompt"], self.head("implementer", 12) + "\nFix: `F2-F5`.\n\nFix F2, F5")
+        self.assertEqual(a["title"], "12 implementer fix F2-F5")
+        self.assertEqual(a["labels"], {"role": "implementer", "issue": "12", "fix": "F2-F5"})
+        self.assertIs(a["notifyOnFinish"], True)
+
+    def test_implementer_needs_a_sub_issue_or_a_fix(self):
+        self.refuse_spawn(2, "exactly one of --sub-issue or --fix", "implementer", "--issue", "12",
+                          "--task-file", self.task("x"))
+
+    def test_implementer_refuses_both_a_sub_issue_and_a_fix(self):
+        self.refuse_spawn(2, "exactly one of --sub-issue or --fix", "implementer", "--issue", "12",
+                          "--sub-issue", "31", "--fix", "nits", "--task-file", self.task("x"))
+
+    def test_fix_name_must_be_short_and_plain(self):
+        for bad in ("F2 F5", "_x", "a" * 31, "nits`"):
+            self.refuse_spawn(2, "--fix takes a short name", "implementer", "--issue", "12",
+                              "--fix", bad, "--task-file", self.task("x"))
+
+    def test_only_implementers_take_a_fix(self):
+        self.refuse_spawn(2, "scout doesn't take --fix", "scout", "--issue", "12", "--fix", "nits",
                           "--task-file", self.task("x"))
 
     def test_helpers_take_no_round(self):

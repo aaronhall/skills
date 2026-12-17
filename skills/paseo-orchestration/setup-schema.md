@@ -62,7 +62,7 @@ each script's own files under `<script>/` (`gate/`, `ci-wait/`, `poll/`).
 command-line flags override it.
 
 - `package.roles` keys are role file names without `.md`: `scoper`,
-  `lead`, `scout`, `implementer`, `nit-fixer`, `merger`, `merge-reviewer`,
+  `lead`, `scout`, `implementer`, `merger`, `merge-reviewer`,
   `feedback-collector`. Reviewers are per stage, under `stages`, not in
   `roles`.
 - `provider` is the exact `create_agent.provider` string (`models.md`).

@@ -24,11 +24,10 @@ model-agnostic: the package says which model fills each one.
 | `roles/common.md` | everyone | Rules every role follows. |
 | `roles/orchestrator.md` | you | Blind manager: spawns, relays, keeps state, watches quota. No project or code decisions. |
 | `roles/scoper.md` | scoper | Writes the lead's prompt for one issue, and decomposes it into sub-issues with binding role assignments. |
-| `roles/lead.md` | lead | Owns one issue for one round: runs its team on the sub-issues, integrates, runs gates, opens the PR. |
+| `roles/lead.md` | lead | Owns one issue for one round: runs its team on the sub-issues or the round's fixes, integrates, runs gates, opens the PR. |
 | `roles/scout.md` | scout | Reads code and reports back with `file:line` citations. |
-| `roles/implementer.md` | implementer | Builds one sub-issue with a fixed interface and a command that proves it. |
+| `roles/implementer.md` | implementer | Builds one sub-issue, or one fix its lead briefs, with a command that proves it. |
 | `roles/reviewer.md` | reviewer | Gives one verdict on one round of an issue's PR. |
-| `roles/nit-fixer.md` | nit-fixer | Applies Nit-tier findings only. Placeholder name. |
 | `roles/merger.md` | merger | Merges a wave's PRs as they pass review, from the start of the wave. |
 | `roles/merge-reviewer.md` | merge reviewer | Checks that a conflict resolution kept both sides' intent. |
 | `roles/feedback-collector.md` | feedback collector | Logs lessons and complaints from any agent. Never replies. |
@@ -39,7 +38,7 @@ model-agnostic: the package says which model fills each one.
 | `scripts/send.py` | everyone | The only way one agent messages another. Queued, with no finish notice. |
 | `scripts/spawn-args.py` | every role that spawns | Renders `create_workspace` and `create_agent` arguments, with the model from the package, and the lane hand-off message. |
 | `scripts/poll.py` | you | Watches the wave in code and wakes you only when something needs action, including agents that errored, wait on a permission, or went idle without reporting. Replaces the heartbeat. |
-| `scripts/gate.py` | leads, nit-fixers, mergers | Runs gates in the background, waits in chunks under 10 minutes, and takes turns on slow gates host-wide. |
+| `scripts/gate.py` | leads, mergers | Runs gates in the background, waits in chunks under 10 minutes, and takes turns on slow gates host-wide. |
 | `scripts/sync.py` | merger | Brings a lane's branch up to date with the wave branch, resolves add-only conflicts in docs and lockfiles, and reports the landed side. |
 | `scripts/ci-wait.py` | merger | Waits for CI on an exact head SHA in the background, then wakes the agent through Paseo. |
 

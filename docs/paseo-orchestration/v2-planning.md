@@ -54,11 +54,8 @@ happens in its own session.
 - **Before the first run (proposed by the lead, 2026-12-16; not yet
   decided by Aaron):**
   - Move every role onto the `send.py` protocol (below).
-  - Turn the nit-fixer off for the first run: `nit-guard.py` is parked so
-    nothing checks its diff, there's no severity rubric until G9, and G10
-    found only 27 of 113 P3s were true nits. Until G9, nits take the
-    existing P3 path (a new lead fixes or declines, a new reviewer
-    checks).
+  - ~~Turn the nit-fixer off for the first run.~~ **Done, and more:
+    the nit-fixer is retired** (Aaron, 2026-12-17; see R6).
   - An end-to-end smoke run on the scratch repo
     `aaronhall/paseo-orch-scratch`: two or three toy issues, cheap models,
     one wave from scoper to the wave PR. Each script was live-checked on
@@ -315,7 +312,7 @@ the files as well, as a TODO or plainly.
    leads in the spawn message. `Contested` stays cut (R9); what a later
    reviewer does with a declined finding is a G9 question.
 7. **Package defaults** for the new roles are guesses: scoper `opus`
-   xhigh; scout, implementer, nit-fixer and feedback collector `deepseek`
+   xhigh; scout, implementer and feedback collector `deepseek`
    max; merger on the lead's model; merge reviewer on the last stage's
    reviewer model. Packages A–C are otherwise v1's, translated to roles.
 8. **Compaction tripwire.** The orchestrator can't see Claude context, so
@@ -348,8 +345,9 @@ real Paseo daemon (0.21.3). The setup-file fields they read are in
 - `gate.py`: background gate runner, host-wide slow lock (R9).
 - `nit-guard.py`: **parked** (Aaron, 2026-12-16) in
   `docs/paseo-orchestration/parked/`, unwired. It guessed comment syntax
-  per file extension, and its reviewer found five ways past it. The
-  nit-fixer's diff now has no mechanical check; open.
+  per file extension, and its reviewer found five ways past it. Moot now
+  that the nit-fixer is retired (R6, 2026-12-17): the lead checks a
+  nits-only round's diff itself.
 - `sync.py`: pre-merge sync (R8). Mechanical resolution only for prose
   docs, changelogs and `Cargo.lock`; lanes with merge commits get a merge
   instead of a rebase.
@@ -690,6 +688,27 @@ prompt and into code.
     mechanical; name not chosen ("polisher" rejected as too opinionated). Caveat: cobrowser's severity grades were
     unreliable (Opus filed at least five real bugs as P3, A7 §2.6), so this
     depends on G9's severity rubric.
+    **Superseded (Aaron, 2026-12-17): the nit-fixer role is retired.**
+    Every fix goes through a lead, which hands it to its helpers. Nits
+    found in a FAIL round are fixed in the next fix round alongside the
+    other findings, so a reviewer sees them. A last-stage PASS with only
+    Nits open gets a nits-only lead round with no review after it: one
+    implementer applies the Nits, and the lead reads the whole diff and
+    accepts only changes to docs, comments and the PR body (it replaces
+    the parked `nit-guard.py`). A PASS with open P3s still follows v1
+    until G9. Nits are still fixed by a cheap model, with no review round
+    just for them.
+  - **Fix rounds delegate (Aaron, 2026-12-17).** `lead.md` gets strong
+    guidance to hand review and CI fixes to implementers and scouts, in
+    parallel when findings touch different files and in order when they
+    share files. The lead decides, briefs, verifies and integrates;
+    fixing a finding itself needs a reason in its summary comment.
+    `spawn-args.py` gained `--fix <name>` for implementers, since fixes
+    aren't sub-issues. Rejected: having the reviewer label each finding's
+    fix difficulty or suggest a model (the lead's proposal). The reviewer
+    grades consequence only; routing is out of scope for that role.
+    Which model suits which fix is a separate research session of
+    Aaron's (F1).
 - [x] **R7 The escalation rules don't match what agents did.** No agent used
       `NEEDS_HUMAN` for real; workers invented `DECISION`, `CONTRACT` and
       `BOUNDARY` messages instead. About a page of rules
@@ -973,6 +992,9 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
       DeepSeek did well and badly, in a form the scoper (R3) reads when it
       assigns models. Caveat: some comparisons are thin. Opus versus Sonnet
       couldn't be judged because model and task were confounded (A7, G7).
+      *(Aaron, 2026-12-17:)* A separate research session on model usage
+      hints a lead reads when it decides which helper model takes which
+      fix or sub-issue (`lead.md` TODO).
 - [x] **F2** Decompose work so DeepSeek does most of the implementation and
       Opus integrates and reviews. Research software-construction methods
       that fit this. *(Settled by R3 and R4.)*
@@ -1046,7 +1068,8 @@ Aaron no longer reviews code himself, so review is the last line of defense.
     followed the brief).
   - Whole change versus new range only in fix rounds (A7: new-range
     rounds never revisit round 1's misses).
-  - A severity rubric (A7 §2.6), which the nit-fixing role depends on.
+  - A severity rubric (A7 §2.6). The lead's no-review nits-only round
+    depends on it (R6, 2026-12-17).
   - Overlaps G1 (reviewer prompt), G5 and G8.
 - [ ] **G10** Research how findings were classified (P1–P4, nits) in
       cobrowser. Does classification need better prompting? The answer
