@@ -9,8 +9,8 @@ keys are Paseo MCP tool names; paste each value into that tool as is.
 Usage:
   spawn-args.py workspace --setup <setup.json> --wave-branch <W> [--issue <N>]
   spawn-args.py spawn --setup <setup.json> --role <role> [role arguments]
-  spawn-args.py handoff --merger <agentId> [--issue <N> --pr <P> --head <sha>
-                --lead <agentId>] [--last [--parked <N,...>]]
+  spawn-args.py handoff [--issue <N> --pr <P> --head <sha> --lead <agentId>]
+                [--last [--parked <N,...>]]
 
 workspace: `create_workspace` arguments (worktree, branch-off, based on
   origin/<wave branch>, in the setup's `repo.orchestratorCheckout`). With
@@ -22,7 +22,9 @@ workspace: `create_workspace` arguments (worktree, branch-off, based on
 
 spawn: `create_agent` arguments: title, labels, provider, settings
   (`thinkingOptionId`; `modeId` only if the package entry has one),
-  `notifyOnFinish`, `workspaceId` where the role runs in a lane's or the
+  `notifyOnFinish` (true only for a lead's helpers, the scout and the
+  implementer: no role listens for another role's turns, and roles report
+  with send.py), `workspaceId` where the role runs in a lane's or the
   merger's workspace, and initialPrompt:
     Read `<skillDir>/roles/common.md` and `<skillDir>/roles/<role>.md` and
     follow them. Issue #<N> in `<owner/name>`. Setup: `<setup path>`.
@@ -47,7 +49,7 @@ spawn: `create_agent` arguments: title, labels, provider, settings
   merger               --issues --wave-branch --workspace --orchestrator <id>
                                               wave issues, wave branch,
                                               merge log, orchestrator's agent
-                                              ID; notifyOnFinish false
+                                              ID
   merge-reviewer       --issue --round --pr --old-base --old-head --new-head
                        --target --conflicts --landed (repeat)
                        [--gate-log (repeat)]  all of those, and review file
@@ -55,7 +57,7 @@ spawn: `create_agent` arguments: title, labels, provider, settings
   scout                --issue --task-file    the lead's task text
   implementer          --issue --sub-issue --task-file
                                               sub-issue, the lead's task text
-  feedback-collector   (none)                 none; notifyOnFinish false
+  feedback-collector   (none)                 none
 
   --landed is `<PR>:<issue>:<lead agentId>`, one per landed PR.
   <review dir>: uncommitted reviews (`reviews.committed` false or missing)
@@ -73,11 +75,13 @@ spawn: `create_agent` arguments: title, labels, provider, settings
   <setup dir>/merge-log/ for its log, and a reviewer or merge reviewer with
   uncommitted reviews creates <setup dir>/reviews/.
 
-handoff: `send_agent_prompt` arguments for the merger: queue behind its
-  turn, notifyOnFinish false, one-line prompt with issue, PR, head SHA and
-  lead session. `--last` marks the wave's final hand-off and `--parked`
-  names issues that won't come. `--last` alone (no lane) is a final
-  hand-off after the last lane was parked.
+handoff: the one-line hand-off message for the merger, as plain text (not
+  JSON): issue, PR, head SHA and lead session. `--last` marks the wave's
+  final hand-off and `--parked` names issues that won't come. `--last`
+  alone (no lane) is a final hand-off after the last lane was parked.
+  Pipe it to send.py:
+    spawn-args.py handoff … | send.py --setup <S> --to <merger agentId>
+        --kind HANDOFF --message-file -
 
 Output: one JSON object on stdout: {"create_workspace": {...}},
   {"create_agent": {...}} or {"send_agent_prompt": {...}}.
@@ -117,6 +121,11 @@ ROLES = {
     "feedback-collector": (set(), set()),
 }
 SPAWN_ARGS = sorted({a for req, opt in ROLES.values() for a in req | opt})
+
+
+# A lead's helpers: they talk only to the lead, which reads their final
+# response through a finish notice. Every other role reports with send.py.
+HELPER_ROLES = ("scout", "implementer")
 
 
 class Refuse(Exception):
@@ -389,7 +398,7 @@ def render_spawn(args):
     if args.round is not None:
         labels["round"] = str(args.round)
     title = f"{args.issue} {role}" + (f" r{args.round}" if args.round is not None else "")
-    notify = True
+    notify = role in HELPER_ROLES
     task = None
     review_dir = None
 
@@ -416,7 +425,6 @@ def render_spawn(args):
         extras.append(f"Orchestrator: {code(agent_id('orchestrator', args.orchestrator))}.")
         labels["wave"] = w
         title = f"merger {w}"
-        notify = False
     elif role == "merge-reviewer":
         path, review_dir = review_file(setup, setup_dir, f"{args.issue}-merge-r{args.round}.md")
         landed = []
@@ -445,7 +453,6 @@ def render_spawn(args):
         task = read_task(args.task_file)
     elif role == "feedback-collector":
         title = "feedback-collector"
-        notify = False
 
     agent = {"title": title[:TITLE_MAX], "provider": provider, "settings": settings,
              "labels": labels, "notifyOnFinish": notify}
@@ -467,7 +474,6 @@ def render_spawn(args):
 
 
 def render_handoff(args):
-    merger = agent_id("merger", args.merger)
     lane = [args.issue, args.pr, args.head, args.lead]
     if any(v is not None for v in lane) and not all(v is not None for v in lane):
         raise Refuse("a lane hand-off needs all of --issue, --pr, --head and --lead")
@@ -483,8 +489,7 @@ def render_handoff(args):
         parts.append("Last hand-off." if parts else "Last hand-off: no more lanes.")
     if args.parked:
         parts.append("Parked, won't come: " + ", ".join(f"#{n}" for n in number_list("parked", args.parked)) + ".")
-    return {"send_agent_prompt": {"agentId": merger, "prompt": " ".join(parts),
-                                  "activeTurnBehavior": "queue", "notifyOnFinish": False}}
+    return " ".join(parts)
 
 
 # -------------------------------------------------------------------- cli
@@ -515,7 +520,6 @@ def build_parser():
         sp.add_argument(flag(name), action="append", default=[])
 
     ho = sub.add_parser("handoff")
-    ho.add_argument("--merger", required=True)
     ho.add_argument("--issue", type=positive)
     ho.add_argument("--pr", type=positive)
     ho.add_argument("--head")
@@ -539,7 +543,7 @@ def main(argv=None):
     except WriteError as e:
         sys.stderr.write(f"spawn-args: {e}\n")
         return 4
-    sys.stdout.write(json.dumps(out, ensure_ascii=False) + "\n")
+    sys.stdout.write((out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)) + "\n")
     return 0
 
 

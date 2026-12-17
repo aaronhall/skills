@@ -35,8 +35,6 @@ SCHEMA = {
     "create_workspace": ({"background", "baseBranch", "branch", "branchName", "forge", "isolation",
                           "metadata", "mode", "path", "prNumber", "projectId", "serverId", "title",
                           "worktreeSlug"}, {"isolation"}),
-    "send_agent_prompt": ({"activeTurnBehavior", "agentId", "notifyOnFinish", "prompt", "serverId",
-                           "sessionMode"}, {"agentId", "prompt"}),
 }
 SETTINGS_KEYS = {"features", "modeId", "systemPrompt", "thinkingOptionId"}
 
@@ -139,7 +137,7 @@ class Scoper(Base):
         self.assertEqual(a["labels"], {"role": "scoper", "issue": "12"})
         self.assertEqual(a["provider"], "claude/claude-opus-5-5")
         self.assertEqual(a["settings"], {"thinkingOptionId": "xhigh", "modeId": "auto"})
-        self.assertIs(a["notifyOnFinish"], True)
+        self.assertIs(a["notifyOnFinish"], False)
 
     def test_runs_in_the_callers_workspace(self):
         self.assertNotIn("workspaceId", self.spawn("scoper", "--issue", "12"))
@@ -445,6 +443,7 @@ class NitFixer(Base):
             self.head("nit-fixer", 12), "Review file (relative to your worktree): `docs/reviews/12-r4.md`."])
         self.assertEqual(a["title"], "12 nit-fixer r4")
         self.assertEqual(a["settings"], {"thinkingOptionId": "max"})
+        self.assertIs(a["notifyOnFinish"], False)
 
     def test_refuses_a_stage(self):
         self.refuse_spawn(2, "nit-fixer doesn't take --stage", "nit-fixer", "--issue", "12", "--round", "4",
@@ -590,12 +589,14 @@ class Helpers(Base):
         self.assertEqual(a["provider"], "pi/opencode-go/deepseek-v4.1-flash")
         self.assertEqual(a["settings"], {"thinkingOptionId": "max"})
         self.assertNotIn("workspaceId", a)
+        self.assertIs(a["notifyOnFinish"], True)  # the lead reads its final response
 
     def test_implementer_names_its_sub_issue(self):
         a = self.spawn("implementer", "--issue", "12", "--sub-issue", "31", "--task-file", self.task("Write: src/p/"))
         self.assertEqual(a["initialPrompt"], self.head("implementer", 12) + "\nSub-issue: #31.\n\nWrite: src/p/")
         self.assertEqual(a["title"], "12 implementer #31")
         self.assertEqual(a["labels"], {"role": "implementer", "issue": "12", "sub-issue": "31"})
+        self.assertIs(a["notifyOnFinish"], True)
 
     def test_empty_task_is_refused(self):
         self.refuse_spawn(2, "is empty", "scout", "--issue", "12", "--task-file", self.task(" \n"))
@@ -738,44 +739,46 @@ class Handoff(Base):
     LANE = ("--issue", "12", "--pr", "40", "--head", SHA_A, "--lead", LEAD_ID)
 
     def ho(self, *argv):
-        return self.ok("handoff", "--merger", MERGER_ID, *argv)["send_agent_prompt"]
+        code, out, err = self.run_main("handoff", *argv)
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(out.endswith("\n") and out.count("\n") == 1, "one plain-text line")
+        return out[:-1]
 
-    def test_lane_handoff_queues_without_listening(self):
-        self.assertEqual(self.ho(*self.LANE), {
-            "agentId": MERGER_ID, "activeTurnBehavior": "queue", "notifyOnFinish": False,
-            "prompt": f"Hand-off: issue #12, PR #40, head `{SHA_A}`, lead `{LEAD_ID}`."})
+    def test_lane_handoff_is_plain_text_for_send_py(self):
+        self.assertEqual(self.ho(*self.LANE),
+                         f"Hand-off: issue #12, PR #40, head `{SHA_A}`, lead `{LEAD_ID}`.")
 
     def test_last_lane_handoff_with_nothing_parked(self):
-        self.assertEqual(self.ho(*self.LANE, "--last")["prompt"],
+        self.assertEqual(self.ho(*self.LANE, "--last"),
                          f"Hand-off: issue #12, PR #40, head `{SHA_A}`, lead `{LEAD_ID}`. Last hand-off.")
 
     def test_last_handoff_names_parked_issues(self):
-        p = self.ho(*self.LANE, "--last", "--parked", "14,15")["prompt"]
+        p = self.ho(*self.LANE, "--last", "--parked", "14,15")
         self.assertEqual(p, f"Hand-off: issue #12, PR #40, head `{SHA_A}`, lead `{LEAD_ID}`. "
                             "Last hand-off. Parked, won't come: #14, #15.")
         self.assertNotIn("\n", p)
 
     def test_last_with_no_lane_when_the_final_issue_was_parked(self):
-        self.assertEqual(self.ho("--last", "--parked", "15")["prompt"],
+        self.assertEqual(self.ho("--last", "--parked", "15"),
                          "Last hand-off: no more lanes. Parked, won't come: #15.")
 
     def test_parked_without_last_is_refused(self):
-        self.refused(2, "--parked goes only with --last", "handoff", "--merger", MERGER_ID, *self.LANE,
+        self.refused(2, "--parked goes only with --last", "handoff", *self.LANE,
                      "--parked", "14")
 
     def test_partial_lane_is_refused(self):
-        self.refused(2, "needs all of --issue, --pr, --head and --lead", "handoff", "--merger", MERGER_ID,
+        self.refused(2, "needs all of --issue, --pr, --head and --lead", "handoff",
                      "--issue", "12", "--pr", "40")
 
     def test_nothing_to_hand_off_is_refused(self):
-        self.refused(2, "needs a lane", "handoff", "--merger", MERGER_ID)
+        self.refused(2, "needs a lane", "handoff")
 
     def test_bad_head_sha_is_refused(self):
-        self.refused(2, "--head isn't a commit SHA", "handoff", "--merger", MERGER_ID,
+        self.refused(2, "--head isn't a commit SHA", "handoff",
                      "--issue", "12", "--pr", "40", "--head", "main", "--lead", LEAD_ID)
 
-    def test_bad_agent_id_is_refused(self):
-        self.refused(2, "--merger isn't an agent ID", "handoff", "--merger", "role=merger", *self.LANE)
+    def test_bad_lead_id_is_refused(self):
+        self.refused(2, "--lead isn't an agent ID", "handoff", *self.LANE[:6], "--lead", "role=lead")
 
 
 # ------------------------------------------------------------------ schema
@@ -804,10 +807,6 @@ class MatchesPaseoSchemas(Base):
     def test_create_workspace(self):
         out = self.ok("workspace", "--setup", self.setup_path, "--wave-branch", "wave/w", "--issue", "3")
         self.check(out, "create_workspace", {"isolation", "mode", "branchName", "baseBranch", "title", "path"})
-
-    def test_send_agent_prompt(self):
-        out = self.ok("handoff", "--merger", MERGER_ID, *Handoff.LANE)
-        self.check(out, "send_agent_prompt", {"agentId", "prompt", "activeTurnBehavior", "notifyOnFinish"})
 
 
 # --------------------------------------------------------------------- cli

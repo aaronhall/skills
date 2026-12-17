@@ -521,9 +521,7 @@ class EvaluateAgents(unittest.TestCase):
         state["lanes"]["12"]["agents"].append({"role": "reviewer", "round": 1, "agentId": REVIEWER})
         agents = {LEAD: agent(ago=-90), REVIEWER: agent("error", ago=-130), MERGER: agent("running", ago=-400)}
         found, _ = poll.evaluate(state, snap(agents), memory, CFG, NOW + 240, NOW + 100)
-        self.assertEqual(found, [], "still within the notice grace")
-        found, _ = poll.evaluate(state, snap(agents), memory, CFG, NOW + 480, NOW + 100)
-        self.assertEqual([f["key"] for f in found], [f"agent:{REVIEWER}"])
+        self.assertEqual([f["key"] for f in found], [f"agent:{REVIEWER}"], "an error skips the grace")
         self.assertIn("#12 reviewer r1 (7e71e700): errored since 12:02Z", found[0]["text"])
 
     def test_errored_and_closed_agents_are_reported(self):
@@ -543,16 +541,16 @@ class EvaluateAgents(unittest.TestCase):
                                               MERGER: agent("running")}), {}, CFG, NOW, NOW - 7200)
         self.assertEqual(texts(found), ["#12 reviewer r1 (7e71e700): not found in Paseo"])
 
-    def test_permission_waits_for_grace_for_lane_agents(self):
+    def test_permission_is_reported_at_once_for_lane_agents(self):
         state = wave({"12": lane(agents=[("lead", 1, LEAD)])})
         s = snap({LEAD: agent("running"), MERGER: agent("running")}, perms={LEAD: [("p1", "Bash")]})
         found, memory = poll.evaluate(state, s, {}, CFG, NOW, NOW - 7200)
-        self.assertEqual(found, [])
+        self.assertEqual(texts(found), ["#12 lead r1 (1ead0000): needs permission: Bash (pending 0m)"])
         found, memory = poll.evaluate(state, s, memory, CFG, NOW + 300, NOW - 7200)
-        self.assertEqual(texts(found), ["#12 lead r1 (1ead0000): needs permission: Bash (pending 5m)"])
+        self.assertEqual(found[0]["fp"], "p1", "same request, same fingerprint: sent once")
         s["perms"][LEAD] = [("p2", "Edit")]
         found, memory = poll.evaluate(state, s, memory, CFG, NOW + 400, NOW - 7200)
-        self.assertEqual(found, [], "a new request restarts the grace period")
+        self.assertEqual([f["fp"] for f in found], ["p2"], "a new request is a new finding")
         s["perms"][LEAD] = []
         _, memory = poll.evaluate(state, s, memory, CFG, NOW + 500, NOW - 7200)
         self.assertEqual(memory["perms"], {})
@@ -835,7 +833,7 @@ class Formatting(unittest.TestCase):
     def test_human_and_compose(self):
         self.assertEqual([poll.human(s) for s in (-5, 59, 61, 3600, 3725)], ["0m", "0m", "1m", "1h00m", "1h02m"])
         one = poll.compose({"wave": "w1"}, [{"text": "a"}])
-        self.assertEqual(one, "poll.py: 1 new finding (wave w1). Facts only; a Paseo notice may already have "
+        self.assertEqual(one, "poll.py: 1 new finding (wave w1). Facts only; an agent's own message may already have "
                               "covered some.\n- a")
         self.assertTrue(poll.compose({}, [{"text": "a"}, {"text": "b"}]).startswith("poll.py: 2 new findings (wave ?)"))
 

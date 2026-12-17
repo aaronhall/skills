@@ -32,15 +32,18 @@ lane's `round` (else the highest round listed), plus the scoper while the
 lane is `scoping`. A lane's change time is the state file's mtime when the
 watcher sees its entry change (or first sees it). Findings, each sent once
 and again only when its facts change:
-  - A current agent that is idle, closed or errored, whose last update is
-    newer than the lane's last change, for --notice-grace: the finish
-    notice may have dropped. Reported once per status between lane
-    changes, so a turn the orchestrator didn't prompt (Aaron chatting, a
-    question from the merger) costs at most one message; a later real
-    hand-off whose notice dropped is caught by the stall check.
-  - Any unarchived agent of a lane in flight with a permission request
-    pending for --notice-grace; the merger's and its agents' at once (the
-    orchestrator doesn't hear their turns, R8).
+  - A current agent that errored, whose last update is newer than the
+    lane's last change: at once. One that is idle or closed, newer than the
+    lane's last change, for --notice-grace: it may have stopped without
+    reporting (roles report with send.py, and the orchestrator records each
+    report in the state file, which counts as a lane change). Reported once
+    per status between lane changes, so a turn the orchestrator didn't
+    prompt (Aaron chatting, a question from the merger) costs at most one
+    message; a later real hand-off that never arrived is caught by the
+    stall check.
+  - Any unarchived agent of a lane in flight, the merger, or an agent the
+    merger spawned, with a permission request pending: at once. Nobody
+    gets finish notices for these agents, so nothing else reports it.
   - The merger erroring (at once), not found, running with no update for
     --stall-after, or idle for --stall-after while no lane is in flight,
     the state file doesn't say `"waveMerged": true`, and no live ci-wait
@@ -496,16 +499,18 @@ def evaluate(state, snap, memory, cfg, now, state_mtime):
             seen.append([agent_id, info["status"], info["updatedAt"], info["archived"]])
             if info["archived"]:
                 continue
-            permission(findings, snap, memory, agent_id, label, cfg["notice_grace"], now)
+            permission(findings, snap, memory, agent_id, label, 0, now)
             if agent_id not in current:
                 continue
             upd = info["updatedAt"]
             statuses.append(f"{label} {info['status']}, updated {human(now - (upd or now))} ago")
             # Once per status between lane changes: a turn the orchestrator didn't prompt (Aaron
             # chatting, a question from the merger) is reported at most once; a later real hand-off
-            # whose notice dropped is left to the stall check.
+            # that never arrived is left to the stall check. An error can't be a report on its way,
+            # so it skips the grace.
+            grace = 0 if info["status"] == "error" else cfg["notice_grace"]
             if (info["status"] in STOPPED | {"error"} and upd is not None and upd > changed_at
-                    and now - upd >= cfg["notice_grace"]):
+                    and now - upd >= grace):
                 what = "errored" if info["status"] == "error" else info["status"]
                 findings.append(finding(f"agent:{agent_id}", f"{info['status']}@{changed_at}",
                                         f"{label}: {what} since {hhmm(upd)} ({human(now - upd)}), "
@@ -644,7 +649,7 @@ def usage_findings(readings, memory, cfg, now):
 
 def compose(state, findings):
     head = (f"poll.py: {len(findings)} new finding{'s' if len(findings) != 1 else ''}"
-            f" (wave {state.get('wave') or '?'}). Facts only; a Paseo notice may already have covered some.")
+            f" (wave {state.get('wave') or '?'}). Facts only; an agent's own message may already have covered some.")
     return "\n".join([head] + [f"- {f['text']}" for f in findings])
 
 
