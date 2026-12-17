@@ -77,13 +77,12 @@ happens in its own session.
       notices on. The asker then ends its turn with the new
       `WAITING: <agent ID> <what you asked>` ending (`common.md`), and a
       spawner that sees `WAITING` ends its turn with one word.
-    - Aaron's answers relayed by the orchestrator: `interrupt`, opening
-      with "I'm interrupting your turn with the human's response - please
-      continue after reading."
+    - Aaron's answers relayed by the orchestrator: `queue`. The agent
+      that asked has already ended its turn with `NEEDS_HUMAN`.
     - Takeover steers stay as they are: takeovers aren't a v2 concern.
-    - **Open: the orchestrator's nudge** (`orchestrator.md`, **When
-      something is stuck**, steps 2 and 4; carried over from v1). Aaron
-      asked for its context before ruling.
+    - The orchestrator's nudge to a stuck agent (carried over from v1) is
+      removed (Aaron): he's never seen it needed, and it would need better
+      tooling to be actionable.
     - **Open: how a lead answers a question after its hand-off.** Aaron
       believed the lead's answer would also wake the orchestrator. Paseo's
       source (Lunar at `v0.21.1`; this file is unchanged at `v0.21.3`,
@@ -92,8 +91,18 @@ happens in its own session.
       final notice, so the orchestrator's spawn subscription ended at the
       hand-off. When an agent ends a turn with queued messages or agents
       it's waiting on, its subscribers get one interim notice ("you will
-      be notified again when it settles") and a final one later. Not
-      tested live. `lead.md` still has no rule for answering.
+      be notified again when it settles") and a final one later.
+      **Tested live (2026-12-16, daemon 0.21.3, a throwaway Haiku agent,
+      watching `~/.paseo/finish-subscriptions.json`):** the spawn
+      subscription fired once at the first turn end and was removed; a
+      later turn started by someone else notified nobody; a message sent
+      with `notifyOnFinish: false` created no subscription; one sent with
+      it on fired once and was removed. Edge case: when someone else's
+      message was queued right behind the lead's, the child handled both
+      in one turn and the single notice carried only the last reply. There
+      is still no way to unsubscribe before a notice fires. Aaron wants to
+      align on this before ruling. `lead.md` still has no rule for
+      answering.
   - **Harness audit: done (2026-12-16).** The compaction self-report is
     removed from `common.md`; the sizing target in `scoper.md` stays
     until Aaron reviews the scoper. Follow-ups:

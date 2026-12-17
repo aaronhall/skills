@@ -224,13 +224,13 @@ memory, check both against Paseo and git. Once verified, the file wins.
    rebase directory is mid-rebase, not wedged. A live
    `git rebase --continue` with an editor child is an editor stall: kill
    only the editor. A stale timestamp alone proves nothing during gates.
-2. **Nudge once**, then wait for two sweeps with no change in git state
-   before replacing. A slow start looks like a wedge.
+2. **Wait** for two sweeps with no change in git state before replacing.
+   A slow start looks like a wedge.
 3. **Replace, don't restart:** a new agent of the same role, in the same
    workspace and branch, with the usual spawn message. It reads the notes
    file and what's on disk. Never `git rebase --abort` without Aaron.
-4. **Reviewers** show nothing while they think. Nudge once after about 20
-   silent minutes. Replace only with a new spawn for the same round.
+4. **Reviewers** show nothing while they think, so silence alone isn't a
+   stall. Replace one only with a new spawn for the same round.
 5. **Provider errors.** Retry the first erroring agent once, in the same
    session. Retry the others only if that works. If it fails too, stop
    spawning, let running reviewers finish, and tell Aaron.
@@ -240,10 +240,9 @@ memory, check both against Paseo and git. Once verified, the file wins.
 - Every `NEEDS_HUMAN` goes to Aaron as is. So does every permission
   request: never approve one yourself.
 - Relay Aaron's answer to the agent that asked with
-  `activeTurnBehavior: "interrupt"`, starting with: "I'm interrupting your
-  turn with the human's response - please continue after reading." Use
-  `notifyOnFinish: false` for the merger (it reports by message) and the
-  default for every other role (its next turn end is its hand-off).
+  `activeTurnBehavior: "queue"`. Use `notifyOnFinish: false` for the
+  merger (it reports by message) and the default for every other role
+  (its next turn end is its hand-off).
 - Aaron may talk to any agent directly. Its turn still ends with a hand-off
   or `NEEDS_HUMAN`, which is how you hear about it.
 - Previews: when Aaron wants to see a lane running, copy the untracked
