@@ -25,7 +25,6 @@ SKILL = "/skills/paseo-orchestration"
 SHA_A, SHA_B, SHA_C, SHA_D = "a" * 40, "b" * 40, "c" * 12, "d" * 7
 LEAD_ID = "0f1e2d3c-1111-2222-3333-444455556666"
 MERGER_ID = "9a8b7c6d-1111-2222-3333-444455556666"
-ORCH_ID = "5e5e5e5e-1111-2222-3333-444455556666"
 
 # Property names of the live Paseo MCP tool schemas (2026-12-16). The
 # orchestrator pastes our output straight into these tools.
@@ -453,9 +452,9 @@ class NitFixer(Base):
 class Merger(Base):
     def merger(self, *extra):
         return self.spawn("merger", "--issues", "12,#14, 15", "--wave-branch", "wave/2026-12-16-1",
-                          "--workspace", "ws-m", "--orchestrator", ORCH_ID, *extra)
+                          "--workspace", "ws-m", *extra)
 
-    def test_message_carries_wave_issues_branch_log_and_orchestrator(self):
+    def test_message_carries_wave_issues_branch_and_log(self):
         a = self.merger()
         log = os.path.join(self.dir, "merge-log", "wave-2026-12-16-1.md")
         self.assertEqual(a["initialPrompt"].split("\n"), [
@@ -463,22 +462,9 @@ class Merger(Base):
             f"Wave issues: #12, #14, #15 in `acme/app`. Setup: `{self.setup_path}`.",
             "Wave branch: `wave/2026-12-16-1`.",
             f"Merge log: `{log}`.",
-            f"Orchestrator: `{ORCH_ID}`.",
         ])
         self.assertEqual(a["title"], "merger wave/2026-12-16-1")
         self.assertEqual(a["labels"], {"role": "merger", "wave": "wave/2026-12-16-1"})
-
-    def test_needs_the_orchestrators_id(self):
-        self.refuse_spawn(2, "merger needs --orchestrator", "merger", "--issues", "12",
-                          "--wave-branch", "wave/w", "--workspace", "w")
-
-    def test_bad_orchestrator_id_is_refused(self):
-        self.refuse_spawn(2, "--orchestrator isn't an agent ID", "merger", "--issues", "12",
-                          "--wave-branch", "wave/w", "--workspace", "w", "--orchestrator", "role=orchestrator")
-
-    def test_orchestrator_is_only_for_the_merger(self):
-        self.refuse_spawn(2, "scoper doesn't take --orchestrator", "scoper", "--issue", "1",
-                          "--orchestrator", ORCH_ID)
 
     def test_orchestrator_does_not_listen_for_its_turns(self):
         self.assertIs(self.merger()["notifyOnFinish"], False)
@@ -492,33 +478,33 @@ class Merger(Base):
         with open(os.path.join(self.dir, "merge-log"), "w"):
             pass
         self.refuse_spawn(4, "can't create directory", "merger", "--issues", "12",
-                          "--wave-branch", "wave/w", "--workspace", "w", "--orchestrator", ORCH_ID)
+                          "--wave-branch", "wave/w", "--workspace", "w")
 
     def test_refuses_a_single_issue(self):
         self.refuse_spawn(2, "merger doesn't take --issue", "merger", "--issues", "12",
-                          "--wave-branch", "wave/w", "--workspace", "w", "--orchestrator", ORCH_ID, "--issue", "12")
+                          "--wave-branch", "wave/w", "--workspace", "w", "--issue", "12")
 
     def test_refuses_repeated_issues(self):
         self.refuse_spawn(2, "--issues repeats an issue", "merger", "--issues", "12,12",
-                          "--wave-branch", "wave/w", "--workspace", "w", "--orchestrator", ORCH_ID)
+                          "--wave-branch", "wave/w", "--workspace", "w")
 
     def test_refuses_non_ascii_digits(self):
         for bad in ("1,\u00b2", "\u0661\u0662"):  # superscript two; Arabic-Indic 12
             self.refuse_spawn(2, "--issues takes issue numbers", "merger", "--issues", bad,
-                              "--wave-branch", "wave/w", "--workspace", "w", "--orchestrator", ORCH_ID)
+                              "--wave-branch", "wave/w", "--workspace", "w")
 
     def test_refuses_non_numbers(self):
         self.refuse_spawn(2, "--issues takes issue numbers", "merger", "--issues", "12,abc",
-                          "--wave-branch", "wave/w", "--workspace", "w", "--orchestrator", ORCH_ID)
+                          "--wave-branch", "wave/w", "--workspace", "w")
 
     def test_refuses_an_empty_list(self):
         self.refuse_spawn(2, "--issues takes issue numbers", "merger", "--issues", " , ",
-                          "--wave-branch", "wave/w", "--workspace", "w", "--orchestrator", ORCH_ID)
+                          "--wave-branch", "wave/w", "--workspace", "w")
 
     def test_not_in_package_is_a_package_error(self):
         self.edited(lambda d: d["package"]["roles"].pop("merger"))
         self.refuse_spawn(3, "role merger isn't in the package", "merger", "--issues", "12",
-                          "--wave-branch", "wave/w", "--workspace", "w", "--orchestrator", ORCH_ID)
+                          "--wave-branch", "wave/w", "--workspace", "w")
 
 
 class MergeReviewer(Base):
@@ -688,7 +674,7 @@ class Setup(Base):
 
     def test_long_title_is_cut_to_paseos_limit(self):
         w = "wave/" + "x" * 80
-        a = self.spawn("merger", "--issues", "1", "--wave-branch", w, "--workspace", "w", "--orchestrator", ORCH_ID)
+        a = self.spawn("merger", "--issues", "1", "--wave-branch", w, "--workspace", "w")
         self.assertEqual(len(a["title"]), 60)
         self.assertEqual(a["labels"]["wave"], w)
 

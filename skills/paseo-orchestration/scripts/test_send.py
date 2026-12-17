@@ -154,6 +154,7 @@ class SendTest(unittest.TestCase):
             (("--to", "feedback-collector", "--kind", "HANDOFF"), LEAD),
             (("--to", MERGER, "--kind", "NEEDS_HUMAN"), LEAD),
             (("--to", LEAD, "--kind", "RELAY"), MERGER),
+            (("--to", LEAD, "--kind", "RETRY"), MERGER),
             (("--to", "orchestrator", "--kind", "HANDOFF"), SCOUT),
         ]
         for argv, sender in cases:
@@ -161,6 +162,12 @@ class SendTest(unittest.TestCase):
                 code, _, _ = self.run_send(*argv, "--message", "x", sender=sender)
                 self.assertEqual(code, 2)
                 self.assertFalse([c for c in self.calls if c[0][0] == "send"])
+
+    def test_retry_from_orchestrator(self):
+        code, _, _ = self.run_send("--to", LEAD, "--kind", "RETRY", "--message", "Retry 1 of 1.", sender=ORCH)
+        self.assertEqual(code, 0)
+        self.assertIn("RETRY from orchestrator", self.sent()[0][-1])
+        self.assertIn("provider error", self.sent()[0][-1])
 
     def test_relay_from_orchestrator_and_feedback_from_scout(self):
         code, _, _ = self.run_send("--to", LEAD, "--kind", "RELAY", "--message", "yes", sender=ORCH)

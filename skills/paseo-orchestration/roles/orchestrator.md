@@ -103,8 +103,9 @@ the wave branch or parked.
 1. **Wave branch.** `wave/<date>-<n>`, created from `origin/<base>` with
    `git push origin origin/<base>:refs/heads/<wave branch>`. Every lane
    branches from it and its PR targets it.
-2. **Merger.** Create its workspace, then spawn one merger for the wave
-   with `--orchestrator <your agent ID>`. It sends you a `REPORT` when a
+2. **Merger.** Create its workspace, then spawn one merger for the wave,
+   and record its ID as `mergerId` in the state file: agents reach it
+   with `send.py --to merger`. It sends you a `REPORT` when a
    PR's CI comes back anything but green, and when the wave is merged.
 3. **Scope.** Per issue: fast-forward your checkout to `origin/<base>`,
    then spawn a scoper, so it scopes against current main. Wait for its
@@ -218,7 +219,8 @@ memory, check both against Paseo and git. Once verified, the file wins.
   of archiving them; record state; on resume, check git and processes
   before anything else.
 - **Provider errors.** When `poll.py` reports an agent errored, retry the
-  first erroring agent once, in the same session. Retry the others only if
+  first erroring agent once, in the same session
+  (`send.py --to <agent ID> --kind RETRY`). Retry the others only if
   that works. If it fails too, stop spawning, let running reviewers
   finish, and tell Aaron.
 - **Output.** `paseo ls` through `cut -c1-150`, filtered with `--label`.

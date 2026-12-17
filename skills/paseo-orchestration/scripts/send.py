@@ -25,6 +25,8 @@ Kinds:
   QUESTION      the recipient answers with ANSWER; end your turn after sending
   ANSWER        the reply to a QUESTION, to the agent that asked
   RELAY         only from the orchestrator: Aaron's answer to a NEEDS_HUMAN
+  RETRY         only from the orchestrator: your last turn hit a provider
+                error; carry on where you stopped
   FEEDBACK      only to the feedback collector, and the only kind it takes
 
 A lead's own helpers (scout, implementer) don't use this for their results:
@@ -41,7 +43,7 @@ import re
 import subprocess
 import sys
 
-KINDS = ("HANDOFF", "NEEDS_HUMAN", "REPORT", "QUESTION", "ANSWER", "RELAY", "FEEDBACK")
+KINDS = ("HANDOFF", "NEEDS_HUMAN", "REPORT", "QUESTION", "ANSWER", "RELAY", "RETRY", "FEEDBACK")
 HELPER_ROLES = ("scout", "implementer")
 STATE_TARGETS = {"orchestrator": "owner", "merger": "mergerId"}
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -133,8 +135,8 @@ def check_rules(kind, to, sender, sender_role, owner):
         raise Refuse("the feedback collector takes only FEEDBACK")
     if kind == "NEEDS_HUMAN" and to != "orchestrator":
         raise Refuse("NEEDS_HUMAN goes only to the orchestrator (--to orchestrator)")
-    if kind == "RELAY" and sender != owner:
-        raise Refuse("only the orchestrator (the wave state's owner) sends RELAY")
+    if kind in ("RELAY", "RETRY") and sender != owner:
+        raise Refuse(f"only the orchestrator (the wave state's owner) sends {kind}")
     if sender_role in HELPER_ROLES and kind != "FEEDBACK":
         raise Refuse(f"a {sender_role} reports to its lead in its final response; only FEEDBACK goes through here")
 
@@ -146,6 +148,8 @@ def compose(kind, body, sender, sender_labels, setup_path):
     head = f"[paseo-orchestration] {kind} from {who} `{sender}`"
     if kind == "RELAY":
         head += ": Aaron's answer to your NEEDS_HUMAN"
+    elif kind == "RETRY":
+        head += ": your last turn hit a provider error. Carry on where you stopped"
     parts = [head, body.strip()]
     if kind == "QUESTION":
         parts.append(

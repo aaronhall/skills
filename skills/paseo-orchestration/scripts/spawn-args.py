@@ -46,10 +46,9 @@ spawn: `create_agent` arguments: title, labels, provider, settings
                                               (<review dir>/<N>-r<n>.md)
   nit-fixer            --issue --round --review-file --workspace
                                               review file
-  merger               --issues --wave-branch --workspace --orchestrator <id>
+  merger               --issues --wave-branch --workspace
                                               wave issues, wave branch,
-                                              merge log, orchestrator's agent
-                                              ID
+                                              merge log
   merge-reviewer       --issue --round --pr --old-base --old-head --new-head
                        --target --conflicts --landed (repeat)
                        [--gate-log (repeat)]  all of those, and review file
@@ -113,7 +112,7 @@ ROLES = {
              {"review_file", "stage", "ci_failed"}),
     "reviewer": ({"issue", "round", "stage", "workspace"}, set()),
     "nit-fixer": ({"issue", "round", "review_file", "workspace"}, set()),
-    "merger": ({"issues", "wave_branch", "workspace", "orchestrator"}, set()),
+    "merger": ({"issues", "wave_branch", "workspace"}, set()),
     "merge-reviewer": ({"issue", "round", "pr", "old_base", "old_head", "new_head",
                         "target", "conflicts", "landed"}, {"gate_log"}),
     "scout": ({"issue", "task_file"}, set()),
@@ -422,7 +421,6 @@ def render_spawn(args):
         log_dir = os.path.join(setup_dir, "merge-log")
         extras.append(f"Wave branch: {code(w)}.")
         extras.append(f"Merge log: {code(os.path.join(log_dir, w.replace('/', '-') + '.md'))}.")
-        extras.append(f"Orchestrator: {code(agent_id('orchestrator', args.orchestrator))}.")
         labels["wave"] = w
         title = f"merger {w}"
     elif role == "merge-reviewer":
@@ -513,7 +511,7 @@ def build_parser():
     sp.add_argument("--role", required=True, choices=sorted(ROLES))
     for name in ("issue", "round", "stage", "pr", "sub_issue"):
         sp.add_argument(flag(name), type=positive)
-    for name in ("wave_branch", "workspace", "review_file", "ci_failed", "issues", "orchestrator",
+    for name in ("wave_branch", "workspace", "review_file", "ci_failed", "issues",
                  "old_base", "old_head", "new_head", "target", "conflicts", "task_file"):
         sp.add_argument(flag(name))
     for name in ("landed", "gate_log"):

@@ -138,24 +138,28 @@ happens in its own session.
       their final response. They use `send.py` only for `FEEDBACK`. The
       orchestrator never subscribes to the lead, so following inside a
       lead's team can't reach it.
-    - **The merge reviewer is a role, not a helper (lead's
-      recommendation; Aaron asked, not yet confirmed).** The merger keeps
+    - **The merger spawns the merge reviewer, and it reports through
+      `send.py` like any other role (Aaron, 2026-12-17).** The merger keeps
       spawning it, rather than the orchestrator: an orchestrator-run merge
       review would add three hops per hand-resolved conflict, fill the
       blind orchestrator's context with merge details it can't judge, and
       hold the wave PR behind the orchestrator's queue. Its verdict is in a
-      review file on disk, so it stays auditable. It isn't a helper because
-      it asks landed leads questions, so the merger spawns it with notices
-      off and it sends its verdict to the merger with `send.py`.
+      review file on disk, so it stays auditable. Aaron calls it the
+      merger's helper, but unlike scouts and implementers it reports with
+      `send.py` (it also asks landed leads questions): the merger spawns it
+      with notices off, and it sends its verdict with `send.py --to
+      merger`.
     - **`send.py`** (written, 15 unit tests, live round trip 2026-12-16;
       Aaron to review): always `paseo send --behavior queue --no-wait`,
       run with the agent's own `PASEO_AGENT_ID`, so Paseo names the sender.
       Verified live: a command-line send from an agent shows the sender's
       ID to the recipient and creates no subscription. Targets:
-      `orchestrator` (the wave state's `owner`), `feedback-collector` (by
-      label), or an agent ID. Kinds: `HANDOFF`, `NEEDS_HUMAN`, `REPORT`,
-      `QUESTION`, `ANSWER`, `RELAY` (orchestrator only: Aaron's answer),
-      `FEEDBACK` (collector only). It refuses wrong pairings, and a scout
+      `orchestrator` (the wave state's `owner`), `merger` (its
+      `mergerId`), `feedback-collector` (by label), or an agent ID. Kinds:
+      `HANDOFF`, `NEEDS_HUMAN`, `REPORT`, `QUESTION`, `ANSWER`, `RELAY`
+      (orchestrator only: Aaron's answer), `RETRY` (orchestrator only:
+      carry on after a provider error; Aaron, 2026-12-17), `FEEDBACK`
+      (collector only). It refuses wrong pairings, and a scout
       or implementer sending anything but `FEEDBACK`. A `QUESTION` carries
       the exact `send.py` command for answering it, and `send.py` tells the
       sender what to do next ("End your turn now").
@@ -202,15 +206,14 @@ happens in its own session.
         is gone: `send.py --to orchestrator` reads `owner` on every send.
       - `send.py` gained `--to merger` (the wave state's `mergerId`),
         because a merge reviewer had no way to learn the merger's ID.
+      - Rulings on the pass (Aaron, 2026-12-17): the provider-error retry
+        is a new `RETRY` kind, orchestrator only. `spawn-args.py` no longer
+        takes `--orchestrator` for the merger, whose spawn message no
+        longer names the orchestrator (it uses `--to orchestrator`); the
+        orchestrator records the merger's ID as `mergerId` in the state.
     - **Still open.**
       - Aaron reviews `send.py`, including its message kinds, which are the
         protocol's vocabulary.
-      - Confirm the merge reviewer ruling above.
-      - No `send.py` kind fits the orchestrator's provider-error retry
-        ("carry on where you stopped"). Options: a `RETRY` kind
-        (orchestrator only), or reuse `RELAY`.
-      - `spawn-args.py`'s `--orchestrator` for the merger is now redundant
-        (the merger uses `--to orchestrator`).
       - `poll.py` may flag a lead once as idle after it answers a
         `QUESTION` after its hand-off. Its docstring accepts one message
         per such turn.

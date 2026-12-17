@@ -16,8 +16,8 @@ Aaron merges. Merging into the base is never yours.
 
 ## Inputs
 
-- At spawn: the wave's issue numbers, the wave branch, your merge log
-  path, and the orchestrator's agent ID.
+- At spawn: the wave's issue numbers, the wave branch and your merge log
+  path.
 - Then one `HANDOFF` from the orchestrator per lane that passed review:
   issue, PR, head SHA, and its last lead's session ID. The last one says
   it's the last, and names any parked issue that won't come.
