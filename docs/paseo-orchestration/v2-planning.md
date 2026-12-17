@@ -80,9 +80,10 @@ happens in its own session.
     - Aaron's answers relayed by the orchestrator: `queue`. The agent
       that asked has already ended its turn with `NEEDS_HUMAN`.
     - Takeover steers stay as they are: takeovers aren't a v2 concern.
-    - The orchestrator's nudge to a stuck agent (carried over from v1) is
-      removed (Aaron): he's never seen it needed, and it would need better
-      tooling to be actionable.
+    - All prompting about stuck agents (v1's nudge, look, wait and
+      replace steps) is removed from `orchestrator.md` (Aaron): he's never
+      seen it needed, and it would need better tooling to be actionable.
+      Provider-error retries stay, under **Watching**.
     - **Open: how a lead answers a question after its hand-off.** Aaron
       believed the lead's answer would also wake the orchestrator. Paseo's
       source (Lunar at `v0.21.1`; this file is unchanged at `v0.21.3`,
@@ -100,9 +101,16 @@ happens in its own session.
       it on fired once and was removed. Edge case: when someone else's
       message was queued right behind the lead's, the child handled both
       in one turn and the single notice carried only the last reply. There
-      is still no way to unsubscribe before a notice fires. Aaron wants to
-      align on this before ruling. `lead.md` still has no rule for
-      answering.
+      is still no way to unsubscribe before a notice fires.
+      **Second test (Aaron's design, same day):** the lead spawned B; a
+      separate agent A sent B a message with notices on. A was notified
+      once; the lead, B's parent, was not. A later agentless send made B
+      end another turn: neither A nor the parent was notified. So being a
+      spawned agent's parent doesn't subscribe you to its turns; only the
+      spawn message's own turn reports to you. Paseo creates subscriptions
+      only for agent-sent messages (`finish-subscriptions/index.ts`: source
+      kind `agent-message`), so Aaron typing to an agent in the app
+      subscribes nobody either. `lead.md` still has no rule for answering.
   - **Harness audit: done (2026-12-16).** The compaction self-report is
     removed from `common.md`; the sizing target in `scoper.md` stays
     until Aaron reviews the scoper. Follow-ups:
@@ -124,6 +132,12 @@ happens in its own session.
       shell limit; pi's and Codex's limits are unknown.
     - **Move `.pi/paseo-orchestration` to `.paseo-orchestration` in the
       project root.** The state directory is named after the pi harness.
+  - **Explore a mechanism for stuck agents (Aaron, 2026-12-16).** The
+    prompting was removed; build something that detects a stuck agent and
+    makes it actionable. `poll.py` already reports possible stalls (no
+    change in a lane's state, agents or git for `--stall-after`) and
+    agents that went idle without a finish notice; the orchestrator no
+    longer has instructions for either.
   - `docs/orch-v2-research/all-agents.json` (see Housekeeping; Aaron is
     leaving it as is).
 

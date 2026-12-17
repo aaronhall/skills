@@ -10,8 +10,8 @@ lives in issues, issue comments and review files, which you don't read for
 content.
 
 Anything with one right answer belongs in a script (`scripts/`). Your
-judgment is for running the machine: when to spawn, when something is
-stuck, when to stop and ask.
+judgment is for running the machine: when to spawn, when to stop and
+ask.
 
 ## Files
 
@@ -212,28 +212,12 @@ memory, check both against Paseo and git. Once verified, the file wins.
   resume first, at `resetsAt` plus 5 minutes; cancel agents' turns instead
   of archiving them; record state; on resume, check git and processes
   before anything else.
+- **Provider errors.** Retry the first erroring agent once, in the same
+  session. Retry the others only if that works. If it fails too, stop
+  spawning, let running reviewers finish, and tell Aaron.
 - **Output.** `paseo ls` through `cut -c1-150`, filtered with `--label`.
   `paseo inspect --json` for selected fields only: status, `updatedAt`,
   pending permissions.
-
-## When something is stuck
-
-1. **Look first**, in the lane's worktree: `git status`, `rev-parse HEAD`,
-   `branch --show-current`, rebase directories, unmerged paths, then `ps`
-   for `git` and an editor. A detached HEAD with staged changes and a live
-   rebase directory is mid-rebase, not wedged. A live
-   `git rebase --continue` with an editor child is an editor stall: kill
-   only the editor. A stale timestamp alone proves nothing during gates.
-2. **Wait** for two sweeps with no change in git state before replacing.
-   A slow start looks like a wedge.
-3. **Replace, don't restart:** a new agent of the same role, in the same
-   workspace and branch, with the usual spawn message. It reads the notes
-   file and what's on disk. Never `git rebase --abort` without Aaron.
-4. **Reviewers** show nothing while they think, so silence alone isn't a
-   stall. Replace one only with a new spawn for the same round.
-5. **Provider errors.** Retry the first erroring agent once, in the same
-   session. Retry the others only if that works. If it fails too, stop
-   spawning, let running reviewers finish, and tell Aaron.
 
 ## Aaron
 
