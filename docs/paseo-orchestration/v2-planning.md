@@ -60,8 +60,8 @@ point at the issue for each open item.
   renamed to underscore names (PEP 8) on 2026-12-18: `ci_wait.py`,
   `run_tests.py`, `spawn_args.py` and `tick_issue.py` (done by a DeepSeek
   agent, reviewed clean by an Opus agent; tests now import the scripts
-  directly). `send.py` is at 90% line coverage, not 100% (missing its
-  error paths); that predates the rename.
+  directly). `send.py` reached 100% line and branch coverage with #11
+  (2026-12-18).
 - **Models (2026-12-17; details under F1):**
   - A model usage guide for leads, built from the profiling research:
     `models/index.md` (rules, a picking table, costs) and a "when to use
@@ -96,7 +96,8 @@ point at the issue for each open item.
   - **Messaging protocol: decided and built (2026-12-16 and -17).** No
     finish notices between roles; every message goes through `send.py`.
     Rulings, Paseo's notice mechanics and what's still open: **Messaging
-    protocol** below. Open: Aaron reviews `send.py` and its message kinds ([#11](https://github.com/aaronhall/skills/issues/11)).
+    protocol** below. `send.py` hardened and every route enforced
+    ([#11](https://github.com/aaronhall/skills/issues/11), 2026-12-18). Open: Aaron reviews its routing table.
   - **Harness audit: done (2026-12-16).** The compaction self-report is
     removed from `common.md`; the sizing target in `scoper.md` stays
     until Aaron reviews the scoper. Follow-ups:
@@ -142,9 +143,11 @@ point at the issue for each open item.
       session, and the runner escalates itself and still wakes the
       agent), a run's first milliseconds no longer read as failed,
       `poll.py` reads runs before agents, and a run with no result after
-      `--test-run-max` (2 h) is reported. Left as known: a `paseo send`
-      that times out but was delivered is retried (a duplicate wake), and
-      `ci_wait.py` still has no archived-agent check. Both: [#12](https://github.com/aaronhall/skills/issues/12).
+      `--test-run-max` (2 h) is reported. [#12](https://github.com/aaronhall/skills/issues/12) (2026-12-18): `ci_wait.py`
+      now skips archived agents. A `paseo send` that times out but was
+      delivered is still retried; duplicate wakes are accepted and
+      `common.md` tells agents to ignore one they've already acted on
+      (Paseo's `send` has no idempotency key).
     - **Move `.pi/paseo-orchestration` to `.paseo-orchestration` in the
       project root.** The state directory is named after the pi harness.
       Part of B5, [#29](https://github.com/aaronhall/skills/issues/29).
@@ -253,15 +256,15 @@ settled, kept for its reasoning.
     Verified live: a command-line send from an agent shows the sender's
     ID to the recipient and creates no subscription. Targets:
     `orchestrator` (the wave state's `owner`), `merger` (its
-    `mergerId`), `feedback-collector` (by label), or an agent ID. Kinds:
+    `mergerId`), `feedback-collector` (its `feedbackCollectorId`, since
+    #6), or an agent ID. Kinds:
     `HANDOFF`, `NEEDS_HUMAN`, `REPORT`, `QUESTION`, `ANSWER`, `RELAY`
     (orchestrator only: Aaron's answer), `RETRY` (orchestrator only:
     carry on after a provider error; Aaron, 2026-12-17), `FEEDBACK`
-    (collector only). It enforces three pairings (`FEEDBACK` only to the
-    collector, `NEEDS_HUMAN` only to the orchestrator, `RELAY` and
-    `RETRY` only from the `owner`) and refuses a scout or implementer
-    sending anything but `FEEDBACK`. Who may send `HANDOFF`, `REPORT`,
-    `QUESTION` and `ANSWER` to whom isn't enforced. A `QUESTION` carries
+    (collector only). Since #11 (2026-12-18) every pairing is enforced:
+    `send.py`'s `ROUTES` table lists, per kind, which role may send it to
+    which, and refuses the rest. A sender's role is the state's `owner`
+    or its `role` label. A `QUESTION` carries
     the exact `send.py` command for answering it, and `send.py` tells the
     sender what to do next ("End your turn now").
   - **Merging (verified in Paseo's code, and live in test T6).** Queued
@@ -314,8 +317,9 @@ settled, kept for its reasoning.
       longer names the orchestrator (it uses `--to orchestrator`); the
       orchestrator records the merger's ID as `mergerId` in the state.
   - **Still open.**
-    - Aaron reviews `send.py`, including its message kinds, which are the
-      protocol's vocabulary ([#11](https://github.com/aaronhall/skills/issues/11)).
+    - Aaron reviews `send.py`'s routing table (`ROUTES`), which is the
+      protocol's vocabulary. It was built strictly from the role files
+      ([#11](https://github.com/aaronhall/skills/issues/11)), so any flow they don't describe is refused.
     - `poll.py` may flag a lead once as idle after it answers a
       `QUESTION` after its hand-off. Its docstring accepts one message
       per such turn.
@@ -413,8 +417,8 @@ the files as well, as a TODO or plainly.
 **Done 2026-12-16** (committed on `v2`, `9e61081` to `05aad11`). Each script
 was written by its own Opus agent, reviewed by a second, independent Opus
 agent, fixed by its author, and wired into the role files by the lead.
-Every script has 100% line and branch coverage (except `send.py`, at 90%;
-see Status), and each was checked live
+Every script has 100% line and branch coverage (`send.py` since #11), and
+each was checked live
 against the throwaway private repo `aaronhall/paseo-orch-scratch` and the
 real Paseo daemon (0.21.3). The setup-file fields they read are in
 `skills/paseo-orchestration/setup-schema.md` (a draft for B5).
