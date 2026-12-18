@@ -503,7 +503,7 @@ def evaluate(state, snap, memory, cfg, now, state_mtime):
             seen.append([agent_id, info["status"], info["updatedAt"], info["archived"]])
             if info["archived"]:
                 continue
-            permission(findings, snap, memory, agent_id, label, 0, now)
+            permission(findings, snap, memory, agent_id, label, now)
             if agent_id not in current:
                 continue
             upd = info["updatedAt"]
@@ -539,8 +539,8 @@ def evaluate(state, snap, memory, cfg, now, state_mtime):
     return findings, memory
 
 
-def permission(findings, snap, memory, agent_id, label, grace, now):
-    """Report a permission request pending on the agent for `grace` seconds (dated in memory)."""
+def permission(findings, snap, memory, agent_id, label, now):
+    """Report a permission request pending on the agent at once, with how long it's waited (dated in memory)."""
     if snap.get("perms") is None:
         return
     perms = snap["perms"].get(agent_id)
@@ -550,10 +550,9 @@ def permission(findings, snap, memory, agent_id, label, grace, now):
     old = memory["perms"].get(agent_id)
     since = old["since"] if old and old["fp"] == fp else now
     memory["perms"][agent_id] = {"fp": fp, "since": since}
-    if now - since >= grace:
-        tools = ", ".join(sorted({p[1] for p in perms}))
-        findings.append(finding(f"perm:{agent_id}", fp,
-                                f"{label}: needs permission: {tools} (pending {human(now - since)})"))
+    tools = ", ".join(sorted({p[1] for p in perms}))
+    findings.append(finding(f"perm:{agent_id}", fp,
+                            f"{label}: needs permission: {tools} (pending {human(now - since)})"))
 
 
 def ci_wait_findings(watches, label):
@@ -591,7 +590,7 @@ def merger_findings(state, snap, memory, cfg, now, lanes):
     upd = info["updatedAt"] or now
     if info["status"] == "error":
         out.append(finding(f"agent:{merger}", f"error@{upd}", f"{label}: errored at {hhmm(upd)}"))
-    permission(out, snap, memory, merger, label, 0, now)
+    permission(out, snap, memory, merger, label, now)
     quiet = now - upd
     if info["status"] in RUNNING and quiet >= cfg["stall_after"]:
         out.append(finding("stall:merger", f"running@{upd}",
@@ -608,7 +607,7 @@ def merger_findings(state, snap, memory, cfg, now, lanes):
     children = sorted((cid, c) for cid, c in agents.items() if c.get("parent") == merger and not c["archived"])
     for cid, child in children:
         clabel = f"merger's {child.get('role') or 'agent'} ({short(cid)})"
-        permission(out, snap, memory, cid, clabel, 0, now)
+        permission(out, snap, memory, cid, clabel, now)
         cupd = child["updatedAt"] or now
         if child["status"] in RUNNING and now - cupd >= cfg["stall_after"]:
             out.append(finding(f"stall:{cid}", f"running@{cupd}",
