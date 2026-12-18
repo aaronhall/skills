@@ -19,8 +19,8 @@ approval step: Aaron reads your output, but launch doesn't wait for him.
   just before the issue's lead launches, so earlier merges are already in.
   Read only: write nothing there.
 - The package (setup file): which roles exist.
-- Model notes: what each model does well and badly (F1). TODO (Aaron):
-  path, once written.
+- Model notes: `models/index.md` in the skill directory, then the files
+  of the models you're weighing.
 
 ## Does
 
@@ -55,7 +55,8 @@ approval step: Aaron reads your output, but launch doesn't wait for him.
 - Write product code or open PRs.
 - Change the issue's intent. If it conflicts with the code, or can't be
   built as written, escalate.
-- Name models in sub-issues. Assign roles; the package maps them to models.
+- Name models in sub-issues. Assign roles; the lead picks each
+  implementer's model. You pick your own scouts' models.
 
 ## Output
 
@@ -71,8 +72,6 @@ changing its intent.
 
 ## TODO (Aaron)
 
-- F3: if a package defines several implementer tiers, the scoper picks a
-  tier per sub-issue.
 - Whether the scoper is also asked to rule when a lead needs to change a
   fixed interface (R7), or that always goes to Aaron.
 - To confirm in Aaron's scoper session: sub-issues replace the old

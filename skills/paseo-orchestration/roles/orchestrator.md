@@ -15,8 +15,9 @@ ask.
 
 ## Files
 
-- `common.md` applies to you too. `packages.md` and `models.md` say which
-  model fills each role and how to spawn it.
+- `common.md` applies to you too. `packages.md` says which model fills each role.
+  `spawn-args.py` turns a model's shorthand into spawn values
+  (`models/models.json`).
 - Everything this skill generates lives in your own checkout under
   `.pi/paseo-orchestration/`, excluded from git through
   `$(git rev-parse --git-common-dir)/info/exclude` (never `.gitignore`).
@@ -42,9 +43,14 @@ wave into the base is his.
    checkout to `origin/<base>`. On any failure, tell Aaron and wait.
 2. **Setup.** Read `.pi/paseo-orchestration/setup.json`. Ask Aaron only about what's missing or
    changed since the last run, in one batch.
-3. **Package.** Resolve every role in the package through `models.md`,
-   confirm the table with Aaron once, and record it under `package` in the
-   setup file. Every spawn, yours or a helper's, uses those values.
+3. **Models.** Write the run's models under `package` in the setup file,
+   as shorthands and thinking levels (`setup-schema.md`): the package
+   Aaron named (`packages.md`), his changes to it for the run, and any
+   per-issue choice under `package.issues`. Confirm the table with him
+   once. When he sets an issue's models later in the run, add them the
+   same way. A model he names that isn't in `models/models.json` can't be
+   spawned: tell him, and never pick an equivalent yourself. Scouts and
+   implementers aren't in the table; whoever spawns them picks.
 4. **Feedback collector.** If no agent labelled `role=feedback-collector`
    is running, spawn one.
 
@@ -264,7 +270,7 @@ over by hand:
   scope, design or findings.
 - Write briefs, issue content or PR text. Ticking a tracking issue's status
   boxes (`tick-issue.py`) is the only issue edit you make.
-- Choose or change models: the package does.
+- Choose or change models: Aaron does, through a package or per issue.
 - Read or act on sub-issues. They're the lead's, not yours.
 - Expand an issue mid-flight. New work is a new issue, for Aaron.
 - Merge, rebase or watch CI yourself: the merger does.

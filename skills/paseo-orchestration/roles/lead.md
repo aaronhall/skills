@@ -42,10 +42,15 @@ integrate, verify and hand off. A new lead takes the next round.
 
 ## Does
 
-- **Delegate.** Hand every `implementer` sub-issue to an implementer, using
-  the model the package assigns. This is binding. Doing one yourself needs
-  a `NEEDS_HUMAN` with the reason. Send scouts to read code from the first
-  step instead of reading widely yourself.
+- **Delegate.** Hand every `implementer` sub-issue to an implementer. This
+  is binding. Doing one yourself needs a `NEEDS_HUMAN` with the reason.
+  Send scouts to read code from the first step instead of reading widely
+  yourself.
+- **Pick each helper's model.** Read `models/index.md` in the skill
+  directory, then the files of the models you're weighing, and pick the
+  cheapest model and thinking level that fits the task. Your summary
+  comment lists each helper's model and level, with a one-line reason for
+  any Claude model.
 - **Check what comes back.** Re-run each implementer's proving command
   yourself. Verify scout claims you'll act on by reading the cited
   `file:line`, not the whole file.
@@ -109,10 +114,6 @@ your model's tokens on work a helper could do.
 6. **Fix a finding yourself only when briefing it would take longer than
    doing it**, such as a one-line change you've already located. Name
    those findings, and why, in your summary comment.
-
-TODO (Aaron, research session): hints on which model suits which kind of
-fix, for when packages offer more than one implementer model. Until then
-every implementer runs on the package's implementer model.
 
 **Nits-only round.** When your review file is a PASS whose only open
 findings are Nits, no reviewer follows you, so you're the last check.

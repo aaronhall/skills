@@ -32,7 +32,8 @@ model-agnostic: the package says which model fills each one.
 | `roles/merge-reviewer.md` | merge reviewer | Checks that a conflict resolution kept both sides' intent. |
 | `roles/feedback-collector.md` | feedback collector | Logs lessons and complaints from any agent. Never replies. |
 | `packages.md` | you | Named role-to-model maps and review-loop shapes. |
-| `models.md` | you | Model shorthands and how to resolve them into spawn values. |
+| `models/index.md` | scoper, lead | Which model suits which work, with one file per model under `models/`. |
+| `models/models.json` | scripts | Model shorthands and their exact spawn values. `spawn-args.py` resolves every spawn's model through it. |
 | `setup-schema.md` | you, scripts | The setup file's fields. A draft until the run-files session (B5). |
 | `scripts/tick-issue.py` | anyone editing an issue body | The only way to edit an issue body. Verifies before and after writing. |
 | `scripts/send.py` | everyone | The only way one agent messages another. Queued, with no finish notice. |
@@ -49,8 +50,8 @@ name this skill.
 
 ## Start
 
-1. Read `roles/orchestrator.md`, `roles/common.md`, `packages.md` and
-   `models.md` in full.
+1. Read `roles/orchestrator.md`, `roles/common.md` and `packages.md` in
+   full.
 2. Follow **Starting a run** in `roles/orchestrator.md`.
 3. Take any text after the skill command as the work to orchestrate.
 
