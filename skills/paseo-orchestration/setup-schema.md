@@ -55,7 +55,7 @@ each script's own files under `<script>/` (`run_tests/`, `ci_wait/`, `poll/`).
   },
   "poll": { "interval": 120, "stallAfter": 1200, "noticeGrace": 300,
             "usageThreshold": 90,
-            "usageLookahead": 600, "maxLifetime": 43200,
+            "usageLookahead": 600, "maxLifetime": 43200, "testRunMax": 7200,
             "usageSources": ["claude", "opencode-go"] }
 }
 ```
@@ -75,6 +75,8 @@ command-line flags override it.
   `stages`, when present, replace the run's (reviewer models and
   dispositions alike). The merger and feedback collector serve the whole
   run and use only the run's entries.
+- `poll.testRunMax` (seconds): a test run with no result after this long
+  is reported (a hung suite, or one queued behind the host-wide slow lock).
 - `poll.usageSources` defaults to the billing sources of every available
   model in `models/models.json`.
 - `branchPattern` contains `{N}`, replaced by the issue number.
