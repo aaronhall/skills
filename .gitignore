@@ -1,2 +1,5 @@
 # Python bytecode caches (git matches these recursively at any depth)
 __pycache__/
+
+# coverage.py data files
+.coverage
