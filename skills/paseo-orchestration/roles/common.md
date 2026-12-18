@@ -20,8 +20,8 @@ quicker:
   need is a Paseo agent, spawned as in **Spawning**. Roles that don't
   spawn start none.
 - **Waiting.** No harness background shells or tasks, monitors, or
-  scheduled or delayed wake-ups. Gates wait through `gate.py`, CI through
-  `ci-wait.py`.
+  scheduled or delayed wake-ups. Gates run through `run_tests.py` and CI
+  is watched by `ci_wait.py`; both wake you when they're done.
 - **Messages.** Only `send.py`, never a harness's message tool.
 
 The orchestrator and `poll.py` see the run only through Paseo. A harness

@@ -114,7 +114,7 @@ way it learns anything from you.
 - Merge a PR whose gates or CI aren't green on its final head SHA.
 - Merge the wave PR, or push to the base.
 - Wait on CI or gates through your harness's background tasks, monitors
-  or scheduled wake-ups: `ci-wait.py` and `gate.py` only. No harness
+  or scheduled wake-ups: `ci_wait.py` and `run_tests.py` only. No harness
   subagents either (`common.md`, **Paseo tooling only**).
 
 ## Escalation
