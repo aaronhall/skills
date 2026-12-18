@@ -150,8 +150,8 @@ Never reuse a lead or a reviewer across rounds.
 The merger decides when and in what order each PR merges, does any
 rebases, and watches CI (`merger.md`). Your part is mechanical:
 
-- **Hand off** a done lane at once: issue, PR, head SHA, and its last
-  lead's session ID.
+- **Hand off** a done lane at once: issue, PR, full head SHA (a short
+  one is refused), and its last lead's session ID.
 
   ```
   scripts/spawn_args.py handoff --issue <N> --pr <P> --head <SHA> --lead <lead ID> \

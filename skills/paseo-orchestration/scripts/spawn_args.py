@@ -79,7 +79,8 @@ spawn: `create_agent` arguments: title, labels (role, issue, round and
   go next to the run state, absolute: <setup dir>/reviews/, created on the
   spawn. Committed ones go under `reviews.dir`, relative to the agent's
   worktree (the lane's, or the merger's), and the message says so.
-  Paths, SHAs and agent IDs are in backticks.
+  SHAs are full (40 or 64 hex characters), and paths, SHAs and agent IDs
+  are in backticks.
   A lead with --round > 1 needs exactly one of --review-file or --ci-failed.
   --stage for a lead is the stage whose review it responds to.
   Roles with no --workspace spawn in the caller's own workspace: the
@@ -119,7 +120,9 @@ import sys
 SCRIPT_SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TITLE_MAX = 60  # create_agent.title maxLength
 
-SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
+# Full SHAs only (SHA-1 or SHA-256), as ci_wait.py takes: a short one can become
+# ambiguous, and every SHA here ends up in a ci_wait.py, sync.py or git command.
+SHA_RE = re.compile(r"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")
 AGENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 NUMBER_RE = re.compile(r"^#?([0-9]+)$")  # ASCII only: str.isdigit and \d accept "²" and "١"
 LANDED_RE = re.compile(r"^#?([0-9]+):#?([0-9]+):([A-Za-z0-9][A-Za-z0-9-]*)$")
@@ -332,8 +335,9 @@ def one_line(name, value):
 
 def sha(name, value):
     if not SHA_RE.match(value):
-        raise Refuse(f"{flag(name)} isn't a commit SHA: {value!r}")
-    return value
+        raise Refuse(f"{flag(name)} isn't a full commit SHA (40 or 64 hex characters; "
+                     f"`git rev-parse <sha>` gives one): {value!r}")
+    return value.lower()
 
 
 def agent_id(name, value):

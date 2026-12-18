@@ -78,9 +78,10 @@ way it learns anything from you.
      (`--force-with-lease=<branch>:<old head>`). A lease failure means
      someone else pushed: escalate.
    - Run `scripts/ci_wait.py start --setup <setup file> --pr <PR> --sha
-     <head SHA>` and end your turn. It wakes you with one `ci_wait:` line
-     when CI on that exact SHA ends: `green`, `red: <checks>`, `no CI`,
-     `timeout` or `error`. Never trust "latest run green".
+     $(git rev-parse HEAD)` and end your turn. It wakes you with one
+     `ci_wait:` line when CI on that exact SHA ends: `green`, `red:
+     <checks>`, `no CI`, `timeout` or `error`. Never trust "latest run
+     green".
    - If the line says the PR head moved, the result is stale: fetch and
      start over from the sync.
    - Red: send the orchestrator a `REPORT`, `CI failed: #<N> <head SHA>`,

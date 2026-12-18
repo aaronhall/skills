@@ -144,8 +144,8 @@ gate is enough.
    and anything a reviewer should look at.
 2. Your hand-off to the orchestrator (`send.py --to orchestrator --kind
    HANDOFF --message-file <file>`), under 25 lines, fixed fields: branch,
-   PR, head SHA, gate results (exit codes, pass counts), cleanup evidence,
-   failing-first proof, Non-goals held, blockers.
+   PR, full head SHA, gate results (exit codes, pass counts), cleanup
+   evidence, failing-first proof, Non-goals held, blockers.
 
 ## Escalation
 

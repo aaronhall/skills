@@ -19,7 +19,7 @@ import spawn_args as sa
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "spawn_args.py")
 
-SHA_A, SHA_B, SHA_C, SHA_D = "a" * 40, "b" * 40, "c" * 12, "d" * 7
+SHA_A, SHA_B, SHA_C, SHA_D = "a" * 40, "b" * 40, "c" * 64, "d" * 40
 LEAD_ID = "0f1e2d3c-1111-2222-3333-444455556666"
 MERGER_ID = "9a8b7c6d-1111-2222-3333-444455556666"
 WAVE = "wave/2026-12-16-1"
@@ -314,7 +314,10 @@ class LeadFixRound(Base):
                           *self.fix("--review-file", "f.md", "--stage", "1"))
 
     def test_bad_ci_sha_is_refused(self):
-        self.refuse_spawn(2, "--ci-failed isn't a commit SHA", "lead", *self.fix("--ci-failed", "HEAD"))
+        self.refuse_spawn(2, "--ci-failed isn't a full commit SHA", "lead", *self.fix("--ci-failed", "HEAD"))
+
+    def test_short_ci_sha_is_refused(self):
+        self.refuse_spawn(2, "--ci-failed isn't a full commit SHA", "lead", *self.fix("--ci-failed", SHA_A[:7]))
 
     def test_multiline_review_file_is_refused(self):
         self.refuse_spawn(2, "--review-file must be one non-empty line", "lead",
@@ -444,7 +447,7 @@ class ReviewFiles(Base):
                           "--issue", "12", "--round", "3", "--stage", "1", "--workspace", "w")
 
     def test_refusal_creates_no_reviews_directory(self):
-        self.refuse_spawn(2, "--old-base isn't a commit SHA", "merge-reviewer",
+        self.refuse_spawn(2, "--old-base isn't a full commit SHA", "merge-reviewer",
                           *[("nope" if a == SHA_A else a) for a in MergeReviewer.ARGS])
         self.assertFalse(os.path.exists(self.reviews()))
 
@@ -575,7 +578,12 @@ class MergeReviewer(Base):
     def test_bad_sha_is_refused(self):
         args = list(self.ARGS)
         args[args.index("--target") + 1] = "main"
-        self.refuse_spawn(2, "--target isn't a commit SHA", "merge-reviewer", *args)
+        self.refuse_spawn(2, "--target isn't a full commit SHA", "merge-reviewer", *args)
+
+    def test_short_sha_is_refused(self):
+        args = list(self.ARGS)
+        args[args.index("--new-head") + 1] = SHA_C[:7]
+        self.refuse_spawn(2, "--new-head isn't a full commit SHA", "merge-reviewer", *args)
 
     def test_empty_conflict_list_is_refused(self):
         args = list(self.ARGS)
@@ -1011,8 +1019,18 @@ class Handoff(Base):
         self.refused(2, "needs a lane", "handoff")
 
     def test_bad_head_sha_is_refused(self):
-        self.refused(2, "--head isn't a commit SHA", "handoff",
+        self.refused(2, "--head isn't a full commit SHA", "handoff",
                      "--issue", "12", "--pr", "40", "--head", "main", "--lead", LEAD_ID)
+
+    def test_short_head_sha_is_refused(self):
+        # ci_wait.py --sha takes only full SHAs, and a no-op sync hands this one on.
+        for short in ("a" * 7, "a" * 12, "a" * 39, "a" * 41):
+            self.refused(2, "--head isn't a full commit SHA", "handoff",
+                         "--issue", "12", "--pr", "40", "--head", short, "--lead", LEAD_ID)
+
+    def test_uppercase_head_sha_is_lowered(self):
+        self.assertIn(f"head `{SHA_A}`", self.ho("--issue", "12", "--pr", "40", "--head", SHA_A.upper(),
+                                                 "--lead", LEAD_ID))
 
     def test_bad_lead_id_is_refused(self):
         self.refused(2, "--lead isn't an agent ID", "handoff", *self.LANE[:6], "--lead", "role=lead")
