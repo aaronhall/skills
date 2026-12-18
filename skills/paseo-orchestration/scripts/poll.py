@@ -35,8 +35,9 @@ lane's `round` (else the highest round listed), plus the scoper while the
 lane is `scoping`. A lane's change time is the state file's mtime when the
 watcher sees its entry change (or first sees it). Findings, each sent once
 and again only when its facts change:
-  - A current agent that errored, whose last update is newer than the
-    lane's last change: at once. One that is idle or closed, newer than the
+  - A current agent that errored: at once, once per error, even one older
+    than the lane's last change (a lead erroring on its first turn, before
+    its lane entry is written). One that is idle or closed, newer than the
     lane's last change, for --notice-grace, and not waiting for a test
     run's wake: it may have stopped without reporting (roles report with send.py, and the orchestrator records each
     report in the state file, which counts as a lane change). Reported once
@@ -57,9 +58,9 @@ and again only when its facts change:
     while waking). Names the PR, SHA and the undelivered result line, so the
     orchestrator can wake the merger. Skipped when the merger started a
     newer watch for the same PR and SHA.
-  - An agent the merger spawned: running with no update for --stall-after,
-    or idle or errored for --notice-grace while the merger, idle, hasn't
-    run since.
+  - An agent the merger spawned: errored (at once, once per error),
+    running with no update for --stall-after, or idle or closed for
+    --notice-grace while the merger, idle, hasn't run since.
   - Possible stall: a lane in flight whose state entry, agents' status and
     updatedAt, and worktree git state haven't changed for --stall-after,
     unless a current agent is waiting for a test run's wake (a slow suite
@@ -570,16 +571,19 @@ def evaluate(state, snap, memory, cfg, now, state_mtime):
             findings += run_findings(runs, agent_id, label, cfg)
             upd = info["updatedAt"]
             statuses.append(f"{label} {info['status']}, updated {human(now - (upd or now))} ago")
+            if info["status"] == "error":
+                # At once, and once per error whatever the lane's last change: a lead that errors on its
+                # first turn does so before the orchestrator writes its lane entry.
+                at = upd if upd is not None else now
+                findings.append(finding(f"agent:{agent_id}", f"error@{upd}",
+                                        f"{label}: errored since {hhmm(at)} ({human(now - at)}); {facts}"))
             # Once per status between lane changes: a turn the orchestrator didn't prompt (Aaron
             # chatting, a question from the merger) is reported at most once; a later real hand-off
-            # that never arrived is left to the stall check. An error can't be a report on its way,
-            # so it skips the grace.
-            grace = 0 if info["status"] == "error" else cfg["notice_grace"]
-            stopped = info["status"] == "error" or (info["status"] in STOPPED and agent_id not in waiting)
-            if stopped and upd is not None and upd > changed_at and now - upd >= grace:
-                what = "errored" if info["status"] == "error" else info["status"]
+            # that never arrived is left to the stall check.
+            elif (info["status"] in STOPPED and agent_id not in waiting and upd is not None
+                  and upd > changed_at and now - upd >= cfg["notice_grace"]):
                 findings.append(finding(f"agent:{agent_id}", f"{info['status']}@{changed_at}",
-                                        f"{label}: {what} since {hhmm(upd)} ({human(now - upd)}), "
+                                        f"{label}: {info['status']} since {hhmm(upd)} ({human(now - upd)}), "
                                         f"lane state unchanged since; {facts}"))
         activity = digest([lane_fp, seen, g and g["fp"]])
         old = memory["activity"].get(n)
@@ -676,11 +680,14 @@ def merger_findings(state, snap, memory, cfg, now, lanes):
         if child["status"] in RUNNING and now - cupd >= cfg["stall_after"]:
             out.append(finding(f"stall:{cid}", f"running@{cupd}",
                                f"{clabel}: possible stall: running, no Paseo update for {human(now - cupd)}"))
-        elif (child["status"] in STOPPED | {"error"} and info["status"] in STOPPED and upd < cupd
+        elif child["status"] == "error":
+            # At once, whatever the merger did since: nobody gets its finish notice.
+            out.append(finding(f"agent:{cid}", f"error@{cupd}",
+                               f"{clabel}: errored since {hhmm(cupd)} ({human(now - cupd)})"))
+        elif (child["status"] in STOPPED and info["status"] in STOPPED and upd < cupd
               and now - cupd >= cfg["notice_grace"]):
-            what = "errored" if child["status"] == "error" else child["status"]
             out.append(finding(f"agent:{cid}", f"{child['status']}@{cupd}",
-                               f"{clabel}: {what} since {hhmm(cupd)} ({human(now - cupd)}), "
+                               f"{clabel}: {child['status']} since {hhmm(cupd)} ({human(now - cupd)}), "
                                "and the merger hasn't run since"))
     return out
 

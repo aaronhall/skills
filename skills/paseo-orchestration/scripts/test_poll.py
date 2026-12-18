@@ -590,6 +590,26 @@ class EvaluateAgents(unittest.TestCase):
         self.assertEqual([f["key"] for f in found], [f"agent:{REVIEWER}"], "an error skips the grace")
         self.assertIn("#12 reviewer r1 (7e71e700): errored since 12:02Z", found[0]["text"])
 
+    def test_lead_erroring_on_its_first_turn_is_reported_at_once(self):
+        """Issue #5: the lead errors at -300s, the orchestrator writes its lane entry at -200s."""
+        state = wave({"12": lane(agents=[("lead", 1, LEAD)])})
+        agents = {LEAD: agent("error", ago=300), MERGER: agent("running")}
+        found, memory = poll.evaluate(state, snap(agents), {}, CFG, NOW, NOW - 200)
+        self.assertEqual(texts(found), ["#12 lead r1 (1ead0000): errored since 11:55Z (5m); no worktree"])
+        self.assertEqual(found[0]["fp"], f"error@{NOW - 300}")
+
+    def test_an_error_keeps_its_fingerprint_across_lane_changes(self):
+        """Reported once per error: a later lane write doesn't make the same error news again."""
+        state = wave({"12": lane(agents=[("lead", 1, LEAD)])})
+        agents = {LEAD: agent("error", ago=300), MERGER: agent("running")}
+        first, memory = poll.evaluate(state, snap(agents), {}, CFG, NOW, NOW - 200)
+        state["lanes"]["12"]["status"] = "parked-soon"
+        again, _ = poll.evaluate(state, snap(agents), memory, CFG, NOW + 120, NOW + 60)
+        self.assertEqual([f["fp"] for f in again], [f["fp"] for f in first])
+        agents[LEAD] = agent("error", ago=-100)
+        later, _ = poll.evaluate(state, snap(agents), memory, CFG, NOW + 240, NOW + 60)
+        self.assertEqual([f["fp"] for f in later], [f"error@{NOW + 100}"], "a new error is news")
+
     def test_errored_and_closed_agents_are_reported(self):
         state = wave({"12": lane(agents=[("lead", 1, LEAD)]), "13": lane(agents=[("scoper", 0, REVIEWER)])})
         found, _ = poll.evaluate(state, snap({LEAD: agent("error", ago=600), REVIEWER: agent("closed", ago=600),
@@ -792,8 +812,10 @@ class EvaluateAgents(unittest.TestCase):
         """Review finding 6: a merge reviewer whose notice to the merger dropped leaves the merger idle."""
         child = agent("error", ago=400, parent=MERGER, role="merge-reviewer")
         found, _ = poll.evaluate(wave(), snap({MERGER: agent("idle", ago=900), REVIEWER: child}), {}, CFG, NOW, NOW)
-        self.assertEqual(texts(found), ["merger's merge-reviewer (7e71e700): errored since 11:53Z (6m), "
-                                        "and the merger hasn't run since"])
+        self.assertEqual(texts(found), ["merger's merge-reviewer (7e71e700): errored since 11:53Z (6m)"])
+        # Issue #5's case for the merger's agents: it errored while the merger was still running.
+        found, _ = poll.evaluate(wave(), snap({MERGER: agent("idle", ago=100), REVIEWER: child}), {}, CFG, NOW, NOW)
+        self.assertEqual(texts(found), ["merger's merge-reviewer (7e71e700): errored since 11:53Z (6m)"])
         child = agent("idle", ago=400, parent=MERGER)
         found, _ = poll.evaluate(wave(), snap({MERGER: agent("idle", ago=900), REVIEWER: child}), {}, CFG, NOW, NOW)
         self.assertEqual(texts(found), ["merger's agent (7e71e700): idle since 11:53Z (6m), "
@@ -868,7 +890,8 @@ class EvaluateStall(TempDir):
         self.agents[OLD_LEAD] = {"status": "idle", "updatedAt": NOW - 9800, "archived": False}
         _, memory = self.run_at(NOW, {})
         found, _ = self.run_at(NOW + 1200, memory)
-        self.assertEqual(texts(found), [f"#12 (building): possible stall, nothing changed for 20m: #12 lead r1 "
+        self.assertEqual(found[0]["key"], f"agent:{REVIEWER}", "the error itself is reported too (issue #5)")
+        self.assertEqual(texts(found[1:]), [f"#12 (building): possible stall, nothing changed for 20m: #12 lead r1 "
                                         f"(1ead0000) idle, updated 2h58m ago; #12 reviewer r1 (7e71e700) error, "
                                         f"updated 2h56m ago; {poll.git_facts(poll.git_state(self.repo))}"])
 
