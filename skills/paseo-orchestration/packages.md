@@ -60,6 +60,12 @@ best guesses.
 
 TODO (Aaron, F3): expand and define these better. Only A ran in cobrowser.
 
+B and C overrule the model guide on purpose: they put DeepSeek where
+`models/deepseek.md` says not to, as B's first reviewer and as C's lead
+(and so C's merger). The guide's case there rests on thin, mostly older
+evidence; these packages test it cheaply, with a stronger `binding`
+stage after DeepSeek's work in both.
+
 ### A: Opus leads, Sonnet reviews
 
 Lead: `opus`, `high`.
