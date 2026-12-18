@@ -18,7 +18,8 @@ approval step: Aaron reads your output, but launch doesn't wait for him.
 - The code at the current base. You run in the orchestrator's checkout,
   just before the issue's lead launches, so earlier merges are already in.
   Read only: write nothing there.
-- The package (setup file): which roles exist.
+- The setup file: the package (which roles exist), and the fast and slow
+  gate commands (`gates`).
 - Model notes: `models/index.md` in the skill directory, then the files
   of the models you're weighing.
 
@@ -49,6 +50,10 @@ approval step: Aaron reads your output, but launch doesn't wait for him.
    parser or a test suite against a fixed API. Keep with `lead`
    behavior-heavy work that can't be checked by running something, and
    integration across sub-issues.
+6. Check the gate commands. If this issue changes how the tests run (a new
+   test runner, a moved or new suite, a service the tests need), the
+   setup file's `gates.fast` or `gates.slow` may stop being accurate. Say
+   so in your hand-off.
 
 ## Never
 
@@ -61,8 +66,9 @@ approval step: Aaron reads your output, but launch doesn't wait for him.
 ## Output
 
 Your hand-off to the orchestrator: `send.py --to orchestrator --kind
-HANDOFF --message 'scoped #<N>'`, nothing else. The orchestrator doesn't
-read sub-issues.
+HANDOFF --message 'scoped #<N>'`, nothing else, except when the gate
+commands may need changing (step 6): then add one line, `gates: <which
+command, and why>`. The orchestrator doesn't read sub-issues.
 
 ## Escalation
 

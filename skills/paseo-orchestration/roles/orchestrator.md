@@ -116,8 +116,12 @@ the wave branch or parked.
 3. **Scope.** Per issue: fast-forward your checkout to `origin/<base>`,
    then spawn a scoper, so it scopes against current main. Wait for its
    hand-off.
-4. **Build.** Create the issue's workspace, then spawn a lead in it. The
-   lead's spawn creates the issue's notes file.
+4. **Build.** Before launching leads to work on issues, make sure the
+   fast and slow gate commands in the setup file are still accurate. Warn
+   Aaron if they need to be updated, or if a scoper's hand-off has a
+   `gates:` line (the issue might need them changed): pass that line on
+   as is. Then create the issue's workspace and spawn a lead
+   in it. The lead's spawn creates the issue's notes file.
 5. **Review.** When the lead hands off, spawn a new reviewer for that
    round. The package's stages say which reviewer model each round uses
    and when a stage ends (`packages.md`).
@@ -213,7 +217,10 @@ fixing Nits after the last PASS, with no review after), `parked`
   something needs you, including those three, within its interval plus
   grace. Its findings are facts to check, not instructions.
   It stops itself when you're no longer `owner` or nothing is left to
-  watch. If a wake-up finds `poll.py status` not running while a lane is in
+  watch. An agent waiting for its test run (`run-tests.py`) isn't idle.
+  When `poll.py` says a test run's wake never reached its agent, pass the
+  result line on: `send.py --to <agent ID> --kind REPORT`. When a run has
+  had no result for 2 hours, tell Aaron. If a wake-up finds `poll.py status` not running while a lane is in
   flight, start it again.
 - **Quota.** `paseo usage --json` (CLI only) at every wake-up and before
   each spawn. Select rows by `sourceId`, never by position: the

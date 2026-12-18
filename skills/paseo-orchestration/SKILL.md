@@ -39,7 +39,7 @@ model-agnostic: the package says which model fills each one.
 | `scripts/send.py` | everyone | The only way one agent messages another. Queued, with no finish notice. |
 | `scripts/spawn-args.py` | every role that spawns | Renders `create_workspace` and `create_agent` arguments, with the model from the package, and the lane hand-off message. |
 | `scripts/poll.py` | you | Watches the wave in code and wakes you only when something needs action, including agents that errored, wait on a permission, or went idle without reporting. Replaces the heartbeat. |
-| `scripts/gate.py` | leads, mergers | Runs gates in the background, waits in chunks under 10 minutes, and takes turns on slow gates host-wide. |
+| `scripts/run-tests.py` | leads, mergers | Runs a gate in the background and wakes the agent that started it when the run ends, so the agent ends its turn meanwhile. Slow gates take turns host-wide. |
 | `scripts/sync.py` | merger | Brings a lane's branch up to date with the wave branch, resolves add-only conflicts in docs and lockfiles, and reports the landed side. |
 | `scripts/ci-wait.py` | merger | Waits for CI on an exact head SHA in the background, then wakes the agent through Paseo. |
 

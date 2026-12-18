@@ -67,7 +67,8 @@ way it learns anything from you.
      --kind QUESTION`, then end your turn. Resolve so both intents
      survive.
    - After a conflict you resolved by hand: run both gates on the
-     combined code through the gate runner (`common.md`) and tear down.
+     combined code through `run-tests.py`, ending your turn while they run
+     (`common.md`), and tear down.
      Then spawn a merge reviewer in your workspace with `spawn-args.py
      spawn --role merge-reviewer` (the report's SHAs, the conflicted
      files, `--landed` per landed PR, and `--gate-log` per gate log), and

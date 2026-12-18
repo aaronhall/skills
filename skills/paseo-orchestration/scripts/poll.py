@@ -18,6 +18,9 @@ Checks per pass (reads only; never writes the state file):
     `paseo permit ls --json`.
   - ci-wait: the merger's watches, from `ci-wait.py status --setup <setup
     file>` (so the merger must start ci-wait with the same --setup).
+  - Test runs: every run-tests.py run, from `run-tests.py status --setup
+    <setup file>` (leads and the merger start runs with the same --setup).
+    An agent with a run whose `wake` is pending is waiting for that wake.
   - Git, per lane in flight with a worktree: HEAD, uncommitted entries,
     rebase/merge/cherry-pick in progress, and a hash of the diff against HEAD
     (GIT_OPTIONAL_LOCKS=0, so it never takes the index lock from an agent).
@@ -34,8 +37,8 @@ watcher sees its entry change (or first sees it). Findings, each sent once
 and again only when its facts change:
   - A current agent that errored, whose last update is newer than the
     lane's last change: at once. One that is idle or closed, newer than the
-    lane's last change, for --notice-grace: it may have stopped without
-    reporting (roles report with send.py, and the orchestrator records each
+    lane's last change, for --notice-grace, and not waiting for a test
+    run's wake: it may have stopped without reporting (roles report with send.py, and the orchestrator records each
     report in the state file, which counts as a lane change). Reported once
     per status between lane changes, so a turn the orchestrator didn't
     prompt (Aaron chatting, a question from the merger) costs at most one
@@ -47,7 +50,7 @@ and again only when its facts change:
   - The merger erroring (at once), not found, running with no update for
     --stall-after, or idle for --stall-after while no lane is in flight,
     the state file doesn't say `"waveMerged": true`, and no live ci-wait
-    watch (starting, running or waking) would wake it. ci-wait unreadable
+    watch (starting, running or waking) or test run would wake it. ci-wait unreadable
     counts as no live watch.
   - A merger's ci-wait watch that won't wake it, once each: dead before CI
     ended, or CI ended and the wake was never delivered (gave up, or died
@@ -58,8 +61,18 @@ and again only when its facts change:
     or idle or errored for --notice-grace while the merger, idle, hasn't
     run since.
   - Possible stall: a lane in flight whose state entry, agents' status and
-    updatedAt, and worktree git state haven't changed for --stall-after.
-    The message lists each current agent's status; the orchestrator judges.
+    updatedAt, and worktree git state haven't changed for --stall-after,
+    unless a current agent is waiting for a test run's wake (a slow suite
+    can run for over an hour). The message lists each current agent's
+    status; the orchestrator judges.
+  - A test run of a current lane agent or the merger with no result after
+    --test-run-max (a hung suite, or one queued behind a slow-gate lock
+    something leaked), once per run status. Names the run it's queued
+    behind, if any.
+  - A test run of a current lane agent or the merger whose wake failed
+    (every send failed, or its runner died first), once each, unless that
+    agent has started a newer run since. Names the run and its result
+    line, so the orchestrator can pass it on.
   - Usage at or over --usage-threshold, or projected to cross it within
     --usage-lookahead (at least one interval), from the rate over the last
     30 minutes of readings, unless the window resets first.
@@ -92,9 +105,11 @@ Usage:
   options          --interval S (120), --stall-after S (1200),
                    --notice-grace S (300), --max-lifetime S (43200),
                    --usage-threshold PCT (90), --usage-lookahead S (600),
+                   --test-run-max S (7200),
                    --usage-source ID (repeatable). Each can also come from
                    the setup file's "poll" object (interval, stallAfter,
                    noticeGrace, maxLifetime, usageThreshold, usageLookahead,
+                   testRunMax,
                    usageSources); flags win. usageSources defaults to the
                    sources that every model in <skillDir>/models/models.json
                    not marked `available: false` bills to ("claude/..." ->
@@ -140,14 +155,15 @@ import time
 import traceback
 
 DEFAULTS = {"interval": 120, "stall_after": 1200, "notice_grace": 300, "max_lifetime": 43200,
-            "usage_threshold": 90, "usage_lookahead": 600}
+            "usage_threshold": 90, "usage_lookahead": 600, "test_run_max": 7200}
 SETUP_KEYS = {"interval": "interval", "stall_after": "stallAfter", "notice_grace": "noticeGrace",
               "max_lifetime": "maxLifetime", "usage_threshold": "usageThreshold",
-              "usage_lookahead": "usageLookahead"}
+              "usage_lookahead": "usageLookahead", "test_run_max": "testRunMax"}
 NOT_IN_FLIGHT = {"parked", "handed-off", "merged", "done", "closed", "abandoned", "archived"}
 RUNNING = {"running", "initializing"}
 PARENT_LABEL = "paseo.parent-agent-id"
 CI_WAIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ci-wait.py")
+RUN_TESTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-tests.py")
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # when the setup has no skillDir
 LIFETIME_NOTE_TRIES = 3  # passes the max-lifetime note is retried before the watcher stops anyway
 STOPPED = {"idle", "closed"}
@@ -353,26 +369,61 @@ def git_facts(g):
     return text + (f", {g['op']} in progress" if g["op"] else "")
 
 
-def ci_wait_watches(setup_path, agent_id, runner=subprocess.run):
-    """The agent's ci-wait watches, as `ci-wait.py status --setup <setup>` prints them (one JSON
-    object per line; it works out "dead"). The only place poll reads ci-wait. Raises PaseoError
-    when ci-wait can't be run or prints something else."""
-    argv = [sys.executable, CI_WAIT, "status", "--setup", setup_path]
+def script_status(script, name, setup_path, runner):
+    """`<script> status --setup <setup>`: one JSON object per line. Raises PaseoError when the
+    script can't be run or prints something else."""
+    argv = [sys.executable, script, "status", "--setup", setup_path]
     try:
         proc = runner(argv, capture_output=True, text=True, encoding="utf-8", timeout=60)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise PaseoError(f"ci-wait status: {exc}")
+        raise PaseoError(f"{name} status: {exc}")
     if proc.returncode != 0:
-        raise PaseoError(f"ci-wait status: exit {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:200]}")
-    watches = []
+        raise PaseoError(f"{name} status: exit {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:200]}")
+    rows = []
     for line in proc.stdout.splitlines():
         try:
-            watch = json.loads(line)
+            rows.append(json.loads(line))
         except ValueError:
-            raise PaseoError(f"ci-wait status: bad JSON line: {line[:100]}")
-        if isinstance(watch, dict) and watch.get("agent") == agent_id:
-            watches.append(watch)
-    return watches
+            raise PaseoError(f"{name} status: bad JSON line: {line[:100]}")
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def ci_wait_watches(setup_path, agent_id, runner=subprocess.run):
+    """The agent's ci-wait watches (ci-wait works out "dead"). The only place poll reads ci-wait."""
+    return [w for w in script_status(CI_WAIT, "ci-wait", setup_path, runner) if w.get("agent") == agent_id]
+
+
+def suite_runs(setup_path, runner=subprocess.run):
+    """Every run-tests run under the setup (run-tests works out a runner that died, and marks its
+    wake failed). The only place poll reads run-tests."""
+    return script_status(RUN_TESTS, "run-tests", setup_path, runner)
+
+
+def waiting_on_runs(runs):
+    """Agents a test run will still wake."""
+    return {r.get("agent") for r in runs or [] if r.get("wake") == "pending"}
+
+
+def run_findings(runs, agent_id, label, cfg):
+    """The agent's test runs that are taking too long, or whose wake failed (unless it has started a
+    newer run since)."""
+    mine = [r for r in runs or [] if r.get("agent") == agent_id]
+    latest = max((r.get("createdAt") or 0 for r in mine), default=0)
+    out = []
+    for r in mine:
+        elapsed = r.get("elapsedSeconds") or 0
+        if r.get("wake") == "pending" and r.get("status") not in ("passed", "failed") and elapsed >= cfg["test_run_max"]:
+            behind = f", queued behind {r['queuedBehind']}" if r.get("queuedBehind") else ""
+            out.append(finding(f"slowrun:{r.get('id')}", r.get("status"),
+                               f"{label}: its {r.get('gate')} test run {r.get('id')} has been {r.get('status')} "
+                               f"for {human(elapsed)} with no result{behind}"))
+        if r.get("wake") != "failed" or (r.get("createdAt") or 0) < latest:
+            continue
+        out.append(finding(f"tests:{r.get('id')}", "failed",
+                           f"{label}: its {r.get('gate')} test run {r.get('id')} ended {r.get('status')}, "
+                           f"but the wake never reached it ({r.get('wakeReason')}); result line: "
+                           f"{r.get('message') or 'none recorded'}"))
+    return out
 
 
 def ci_watch_kind(watch):
@@ -427,7 +478,14 @@ def lane_sort(n):
 
 def gather(state, cfg, setup_path, runner):
     """Everything one pass needs from Paseo, ci-wait and git. A failed source is None and its checks skip."""
-    snap = {"errors": [], "git": {}, "ciWatches": []}
+    snap = {"errors": [], "git": {}, "ciWatches": [], "testRuns": []}
+    # Test runs before agents: a wake delivered between the two reads would otherwise pair an
+    # old idle agent with a run that no longer says it's waiting.
+    try:
+        snap["testRuns"] = suite_runs(setup_path, runner)
+    except PaseoError as exc:
+        snap["testRuns"] = None
+        snap["errors"].append(str(exc))
     for key, read in (("agents", list_agents), ("perms", pending_permissions),
                       ("usage", lambda r: usage_readings(cfg["usage_sources"], r))):
         try:
@@ -471,6 +529,9 @@ def evaluate(state, snap, memory, cfg, now, state_mtime):
     findings = []
     agents = snap.get("agents")
     lanes = in_flight(state)
+    runs = snap.get("testRuns")
+    # Test runs unreadable count as nobody waiting: a supervisor errs towards reporting.
+    waiting = waiting_on_runs(runs)
     if snap.get("perms") is not None:
         memory["perms"] = {k: v for k, v in memory["perms"].items() if snap["perms"].get(k)}
 
@@ -506,6 +567,7 @@ def evaluate(state, snap, memory, cfg, now, state_mtime):
             permission(findings, snap, memory, agent_id, label, now)
             if agent_id not in current:
                 continue
+            findings += run_findings(runs, agent_id, label, cfg)
             upd = info["updatedAt"]
             statuses.append(f"{label} {info['status']}, updated {human(now - (upd or now))} ago")
             # Once per status between lane changes: a turn the orchestrator didn't prompt (Aaron
@@ -513,8 +575,8 @@ def evaluate(state, snap, memory, cfg, now, state_mtime):
             # that never arrived is left to the stall check. An error can't be a report on its way,
             # so it skips the grace.
             grace = 0 if info["status"] == "error" else cfg["notice_grace"]
-            if (info["status"] in STOPPED | {"error"} and upd is not None and upd > changed_at
-                    and now - upd >= grace):
+            stopped = info["status"] == "error" or (info["status"] in STOPPED and agent_id not in waiting)
+            if stopped and upd is not None and upd > changed_at and now - upd >= grace:
                 what = "errored" if info["status"] == "error" else info["status"]
                 findings.append(finding(f"agent:{agent_id}", f"{info['status']}@{changed_at}",
                                         f"{label}: {what} since {hhmm(upd)} ({human(now - upd)}), "
@@ -524,7 +586,7 @@ def evaluate(state, snap, memory, cfg, now, state_mtime):
         since = old["since"] if old and old["fp"] == activity else now
         memory["activity"][n] = {"fp": activity, "since": since}
         quiet = now - since
-        if quiet >= cfg["stall_after"]:
+        if quiet >= cfg["stall_after"] and not current & waiting:
             who = "; ".join(statuses) or "no current agent"
             findings.append(finding(f"stall:{n}", activity,
                                     f"#{n} ({lane.get('status') or '?'}): possible stall, nothing changed for "
@@ -597,13 +659,15 @@ def merger_findings(state, snap, memory, cfg, now, lanes):
                            f"{label}: possible stall: running, no Paseo update for {human(quiet)}"))
     watches = snap["ciWatches"]
     out += ci_wait_findings(watches or [], label)
-    # ci-wait unreadable counts as no live watch: a supervisor errs towards a possible-stall report.
+    runs = snap.get("testRuns")
+    out += run_findings(runs, merger, label, cfg)
+    # ci-wait or run-tests unreadable counts as nothing live: a supervisor errs towards a possible-stall report.
     ci_live = any(ci_watch_kind(w) == "live" for w in watches or [])
     if (info["status"] in STOPPED and not lanes and state.get("waveMerged") is not True
-            and not ci_live and quiet >= cfg["stall_after"]):
+            and not ci_live and merger not in waiting_on_runs(runs) and quiet >= cfg["stall_after"]):
         out.append(finding("stall:merger", f"idle@{upd}",
                            f"{label}: possible stall: idle {human(quiet)}, no lane in flight "
-                           "and no ci-wait watch to wake it"))
+                           "and no ci-wait watch or test run to wake it"))
     children = sorted((cid, c) for cid, c in agents.items() if c.get("parent") == merger and not c["archived"])
     for cid, child in children:
         clabel = f"merger's {child.get('role') or 'agent'} ({short(cid)})"

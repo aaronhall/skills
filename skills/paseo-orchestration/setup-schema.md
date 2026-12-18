@@ -10,8 +10,8 @@ to the setup file, so it moves with it if B5 moves it:
 `notes/<N>.md` (leads' notes, created by `spawn-args.py`), `reviews/`
 (review files, unless `reviews.committed` is true), `merge-log/`,
 `wave-state.json` (the orchestrator's state, `poll.py`'s default), and
-each script's own files under `<script>/` (`gate/`, `ci-wait/`, `poll/`).
-`gate.py`'s slow-gate lock is the one exception: it's host-wide, under
+each script's own files under `<script>/` (`run-tests/`, `ci-wait/`, `poll/`).
+`run-tests.py`'s slow-gate lock is the one exception: it's host-wide, under
 `~/.cache/paseo-orchestration/`.
 
 ```json

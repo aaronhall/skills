@@ -1,51 +1,76 @@
 #!/usr/bin/env python3
-"""Run a project gate in the background, so a long suite never ends an agent's turn.
+"""Run a project's tests in the background and wake the agent that asked when they end.
 
-Why: an agent's tool call is capped (Claude's Bash tool stops at 10 minutes),
-and a lead whose turn ends mid-gate fires a finish notice that wakes its
-spawner for nothing (v2 planning R9, C4). So `start` detaches the suite and
-returns at once, and `wait` blocks for under 10 minutes per call. Call `wait`
-again, in the same turn, until it says passed or failed.
+The agent starts a run and ends its turn. The suite runs detached, however
+long it takes, and when it ends the runner sends the agent one queued Paseo
+message pointing at the result. Nothing waits inside a turn, so no harness's
+tool-call limit matters (v2-planning.md, "gate.py is now run-tests.py").
 
 Usage:
-  gate.py start    --setup <setup.json> --lane <N> --gate fast|slow [--worktree <path>]
-  gate.py wait     --id <run-id> [--max-seconds 540]
-  gate.py status   --id <run-id>
-  gate.py stop     --id <run-id>
-  gate.py teardown --setup <setup.json> --lane <N> [--worktree <path>] [--max-seconds 540]
+  run-tests.py start    --setup <setup.json> --lane <N> --gate fast|slow
+                        [--worktree <path>] [--agent <ID> | --no-wake]
+  run-tests.py status   (--id <run-id> | --setup <setup.json>)
+  run-tests.py stop     --id <run-id>
+  run-tests.py teardown --setup <setup.json> --lane <N> [--worktree <path>]
+                        [--max-seconds 540]
 
 start     Runs `gates.fast` or `gates.slow` from the setup file with /bin/sh,
           from the worktree root (default: the git top level of the current
           directory), fully detached: new session, stdin from /dev/null,
           stdout and stderr to a new log. Prints {"id", "status", "log"} once
           the runner is up. The command sees PASEO_ORCH_LANE and
-          PASEO_ORCH_GATE_RUN in its environment.
-wait      Blocks until the run ends or --max-seconds pass (at most 590, under
-          the 10-minute cap), then prints one JSON object: id, status (queued,
-          running, passed or failed), gate, lane, exitCode, counts
-          ({passed, failed, skipped}, only when a pytest, cargo test, vitest or
-          jest summary line is in the log), elapsedSeconds, reason (when there
-          is one), tail (the log's last lines, on failure only) and log. A
-          queued run also shows queuedBehind: the run holding the slow lock.
-status    Same as `wait`, without waiting.
-stop      Stops a queued or running run: SIGTERM to its process group, then
-          SIGKILL after 10 seconds. Prints its status; the run ends failed.
+          PASEO_ORCH_TEST_RUN in its environment. The agent to wake is
+          --agent, else $PASEO_AGENT_ID; start refuses without one unless
+          --no-wake.
+status    With --id: one JSON object: id, status (starting, queued, running,
+          passed or failed), gate, lane, agent, wake, createdAt (epoch),
+          wakeReason and message (the wake line) when there are any,
+          exitCode, counts ({passed, failed, skipped}, only when a pytest,
+          cargo test, vitest or jest summary line is in the log),
+          elapsedSeconds, reason (when there is one), tail (the log's last
+          lines, on failure only) and log. A queued run also shows
+          queuedBehind: the run holding the slow lock. With --setup: every
+          run under that setup, one JSON object per line, without counts or
+          tail (poll.py reads this).
+stop      Stops a queued or running run: SIGTERM to the runner, which passes
+          it to the command's process group (the command runs in its own
+          session) and SIGKILLs that group after 10 seconds. The runner then
+          records the end and wakes the agent. Prints the run's status; it
+          ends failed. Only a runner that hasn't finished 5 seconds after
+          that is killed itself, with its command.
 teardown  Runs `gates.cleanupEvidence`, then `gates.teardown`, then
           `gates.cleanupEvidence` again (each one only if set), from the
           worktree root, and prints each step's exit code and last output
-          lines, plus the path of a new log holding all of their output.
+          lines, plus the path of a new log holding all of their output. It
+          runs in the caller's tool call, so it's capped at 590 seconds.
+
+The wake: when the run ends (passed, failed or stopped) the runner sends one
+line, `paseo send <agent> --behavior queue --no-wait`, without
+PASEO_AGENT_ID (it would make the message look self-sent):
+  run-tests.py: lane 12 slow gate passed (exit 0; 412 passed, 3 skipped; 14m 3s).
+  Result: python3 <this script> status --id <run-id>
+Before every attempt it inspects the agent, and never messages one that's
+archived (a message would revive it) or gone. A failed send is retried after
+5s, 20s and 60s, then every 5 minutes for an hour. `wake` in the run's state:
+  off        --no-wake, or the runner never started: nobody is waiting
+  pending    the run hasn't ended, or the runner is still trying to wake
+  delivered  the agent got the message
+  skipped    the agent was archived or gone, so it wasn't messaged
+  failed     every attempt failed, or the runner died first; the agent is
+             still waiting (poll.py reports this)
 
 Files:
-- Per run, under <directory of the setup file>/gate/: <id>.json, the run's
-  state (command, worktree, runner pid, start and end times, exit code),
-  written atomically and read back; and <id>.log. Every run gets a new log,
-  created exclusively and never reused (a reused log nearly produced a false
-  green in cobrowser).
-- Host-wide, under <home>/.cache/paseo-orchestration/gate/ (home from the
-  password database, never from $HOME or $XDG_CACHE_HOME, so every harness
-  and environment on the host shares them): slow.lock, the slow-gate lock
-  shared by every repo and lane this user runs on this host; and
-  runs/<id>, a link to each run's state file, so `wait` needs only the ID.
+- Per run, under <directory of the setup file>/run-tests/: <id>.json, the
+  run's state (command, worktree, agent, runner pid, start and end times,
+  exit code, wake), written atomically and read back; and <id>.log. Every
+  run gets a new log, created exclusively and never reused (a reused log
+  nearly produced a false green in cobrowser).
+- Host-wide, under <home>/.cache/paseo-orchestration/run-tests/ (home from
+  the password database, never from $HOME or $XDG_CACHE_HOME, so every
+  harness and environment on the host shares them): slow.lock, the
+  slow-gate lock shared by every repo and lane this user runs on this host;
+  and runs/<id>, a link to each run's state file, so `status` needs only the
+  ID.
 
 Slow-gate lock: slow gates take turns host-wide unless gates.parallelSlow is
 true; fast gates never wait. The lock is an flock that the runner takes and
@@ -56,16 +81,21 @@ gone: a dead holder never blocks the queue. A run waiting for it is
 
 A run whose runner is gone without recording an exit code (killed, host
 restarted) reports failed with a reason, never running forever, and its
-command, if still running, is killed then. Liveness is an flock the runner
-holds on its log, not a PID check, so PID reuse can't fake it.
+command, if still running, is killed then. A run still `starting` within
+its first 20 seconds is left alone: its runner may not have taken its lock
+yet. Liveness is an flock the runner
+holds on its log until it has finished waking the agent, not a PID check,
+so PID reuse can't fake it.
 
 Exit codes:
-  start                 0 started | 2 bad input or setup |
-                        3 couldn't create the run, or its runner didn't start
-  wait, status, stop    0 passed | 1 failed | 75 queued or running (call
-                        `wait` again) | 2 bad input or unknown run
-  teardown              0 every step exited 0 | 1 a step failed or timed out |
-                        2 bad input or setup
+  start           0 started | 2 bad input or setup |
+                  3 couldn't create the run, or its runner didn't start
+  status --id,    0 passed | 1 failed | 75 starting, queued or running |
+  stop            2 bad input or unknown run
+  status --setup  0 listed (unreadable run files are skipped, with a note
+                  on stderr) | 2 bad input
+  teardown        0 every step exited 0 | 1 a step failed or timed out |
+                  2 bad input or setup
 """
 import argparse
 import fcntl
@@ -82,15 +112,20 @@ import time
 FINAL = ("passed", "failed")
 EXIT = {"passed": 0, "failed": 1}
 STILL_RUNNING = 75
-WAIT_CAP = 590            # seconds; Claude's Bash tool stops a call at 600
-DEFAULT_WAIT = 540
-POLL_SECONDS = 1.0
+TEARDOWN_CAP = 590        # seconds; teardown runs in the caller's tool call (Claude stops one at 600)
+DEFAULT_TEARDOWN = 540
 HANDSHAKE_SECONDS = 15.0
 HANDSHAKE_POLL = 0.05
 STOP_GRACE_SECONDS = 10.0
+STOP_EXTRA_SECONDS = 5.0  # how long past the grace period `stop` waits for the runner itself
 TAIL_LINES = 15
 TEARDOWN_TAIL_LINES = 20
 SCAN_BYTES = 256 * 1024   # how much of the log's end to search for summaries
+RUN_DIR = "run-tests"      # under the setup file's directory
+WAKE_RETRY_DELAYS = (5, 20, 60)
+WAKE_RETRY_EVERY = 300
+WAKE_GIVE_UP = 3600       # seconds of retrying before the wake counts as failed
+PASEO_TIMEOUT = 60
 
 RUN_ID_RE = re.compile(r"^[1-9][0-9]*-(fast|slow)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$")
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -123,7 +158,7 @@ class Stopped(Exception):
 def host_dir():
     """Fixed per user, never from env vars: every harness on the host shares one lock."""
     home = pwd.getpwuid(os.getuid()).pw_dir
-    return os.path.join(home, ".cache", "paseo-orchestration", "gate")
+    return os.path.join(home, ".cache", "paseo-orchestration", "run-tests")
 
 
 def index_path(rid):
@@ -236,32 +271,37 @@ def runner_alive(log):
 
 
 def kill_orphans(state):
-    """Kill a dead runner's command, if it's still in the runner's process group.
+    """Kill a dead runner's command, if it still leads its own process group.
 
-    The child's PID is checked against the group first, so a recycled PID
-    is never signalled."""
-    child, group = state.get("childPid"), state.get("pid")
-    if not child or not group:
+    The command runs in its own session, so its PID is its group's ID; a
+    recycled PID that isn't a group leader is never signalled."""
+    child = state.get("childPid")
+    if not child:
         return False
     try:
-        if os.getpgid(child) != group:
+        if os.getpgid(child) != child:
             return False
     except ProcessLookupError:
         return False
-    return signal_group(group, signal.SIGKILL)
+    return signal_group(child, signal.SIGKILL)
 
 
 def current(path):
-    """The run's state, with a dead runner reported as failed."""
+    """The run's state, with a dead runner reported as failed, and its wake as failed."""
     state = read_state(path)
-    if state["status"] in FINAL or runner_alive(state["log"]):
+    settled = state["status"] in FINAL and state.get("wake") != "pending"
+    if settled or runner_alive(state["log"]):
         return state
+    if state["status"] == "starting" and now() - state["createdAt"] < HANDSHAKE_SECONDS + STOP_EXTRA_SECONDS:
+        return state  # the runner hasn't taken its lock yet; start's handshake settles a stuck one
     state = read_state(path)  # it may have finished between the two checks
     if state["status"] not in FINAL:
         reason = "runner died without recording an exit code (killed, or the host restarted)"
         if kill_orphans(state):
             reason += "; its command was still running and has been killed"
         state.update(status="failed", reason=reason)
+    if state.get("wake") == "pending":
+        state.update(wake="failed", wakeReason="the runner died before the agent was woken")
     return state
 
 
@@ -312,24 +352,52 @@ def queued_behind(lock_path):
         return None
 
 
-def summary(state):
+def summary(state, brief=False):
+    """The run as `status` prints it. brief (the --setup listing) skips reading the log."""
     status = state["status"]
-    out = {"id": state["id"], "status": status, "gate": state["gate"], "lane": state["lane"]}
+    out = {"id": state["id"], "status": status, "gate": state["gate"], "lane": state["lane"],
+           "agent": state.get("agent"), "wake": state.get("wake", "off"),
+           "createdAt": state["createdAt"]}
+    for key in ("wakeReason", "message"):
+        if state.get(key):
+            out[key] = state[key]
     if status == "queued":
         out["queuedBehind"] = queued_behind(state["lockPath"])
     if state.get("exitCode") is not None:
         out["exitCode"] = state["exitCode"]
-    if status in FINAL:
+    if status in FINAL and not brief:
         counts = parse_counts(read_end(state["log"], SCAN_BYTES))
         if counts:
             out["counts"] = counts
     out["elapsedSeconds"] = int((state.get("endedAt") or now()) - state["createdAt"])
     if state.get("reason"):
         out["reason"] = state["reason"]
-    if status == "failed":
+    if status == "failed" and not brief:
         out["tail"] = tail_lines(read_end(state["log"], 64 * 1024), TAIL_LINES)
     out["log"] = state["log"]
     return out
+
+
+def human(seconds):
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds}s"
+    if seconds < 3600:
+        return f"{seconds // 60}m {seconds % 60}s"
+    return f"{seconds // 3600}h {seconds % 3600 // 60}m"
+
+
+def wake_message(state):
+    """The one line the agent is woken with."""
+    facts = [f"exit {state['exitCode']}" if state.get("exitCode") is not None else "no exit code"]
+    counts = parse_counts(read_end(state["log"], SCAN_BYTES))
+    if counts:
+        facts.append(", ".join(f"{counts[k]} {k}" for k in ("passed", "failed", "skipped") if k in counts))
+    facts.append(human(state["endedAt"] - state["createdAt"]))
+    if state.get("reason"):
+        facts.append(state["reason"])
+    return (f"run-tests.py: lane {state['lane']} {state['gate']} gate {state['status']} "
+            f"({'; '.join(facts)}). Result: python3 {os.path.abspath(__file__)} status --id {state['id']}")
 
 
 def report(state):
@@ -349,8 +417,12 @@ def cmd_start(args):
     command = gates.get(args.gate)
     if not isinstance(command, str) or not command.strip():
         raise Fail(f"setup file has no gates.{args.gate} command")
+    agent = None if args.no_wake else (args.agent or os.environ.get("PASEO_AGENT_ID") or "").strip()
+    if agent == "":
+        raise Fail("no agent to wake: pass --agent, run inside a Paseo agent ($PASEO_AGENT_ID), "
+                   "or pass --no-wake")
     worktree = resolve_worktree(args.worktree)
-    run_dir = os.path.join(os.path.dirname(setup_path), "gate")
+    run_dir = os.path.join(os.path.dirname(setup_path), RUN_DIR)
     rid = new_id(args.lane, args.gate)
     state_path = os.path.join(run_dir, rid + ".json")
     log = os.path.join(run_dir, rid + ".log")
@@ -366,16 +438,22 @@ def cmd_start(args):
             "worktree": worktree, "setup": setup_path, "log": log,
             "lock": args.gate == "slow" and gates.get("parallelSlow") is not True,
             "lockPath": os.path.join(host_dir(), "slow.lock"),
+            "agent": agent, "wake": "off" if agent is None else "pending",
             "status": "starting", "pid": None, "exitCode": None,
             "createdAt": now(), "startedAt": None, "endedAt": None,
+            "stopGrace": STOP_GRACE_SECONDS,
         }
         write_state(state_path, state)
         try:
             os.symlink(state_path, index_path(rid))
+            # cwd "/": the caller's directory may be removed while the run goes on.
             proc = subprocess.Popen(supervisor_argv(state_path), stdin=subprocess.DEVNULL,
-                                    stdout=log_fd, stderr=subprocess.STDOUT,
+                                    stdout=log_fd, stderr=subprocess.STDOUT, cwd="/",
                                     start_new_session=True, close_fds=True)
         except OSError as e:
+            # The caller sees this failure at once, so nobody is left waiting for a wake.
+            state.update(status="failed", reason=f"runner didn't launch: {e}", endedAt=now(), wake="off")
+            write_state(state_path, state)
             raise Fail(f"can't launch the runner for {rid}: {e}", 3)
     finally:
         os.close(log_fd)
@@ -398,7 +476,8 @@ def handshake(proc, state_path):
     if alive:
         signal_group(proc.pid, signal.SIGKILL)
         proc.wait()
-    state.update(status="failed", reason="runner didn't start", endedAt=now())
+    # The caller sees this failure at once, so nobody is left waiting for a wake.
+    state.update(status="failed", reason="runner didn't start", endedAt=now(), wake="off")
     write_state(state_path, state)
     tail = " | ".join(tail_lines(read_end(state["log"], 4096), 5))
     raise Fail(f"runner for {state['id']} didn't start; log {state['log']}: {tail}", 3)
@@ -432,18 +511,35 @@ def unblock_sigterm():  # pragma: no cover  (runs in the forked child, before ex
 
 
 def supervise(state_path):
-    """The detached runner: take the locks, run the command, record the end."""
+    """The detached runner: take the locks, run the command, record the end, wake the agent."""
     state = read_state(state_path)
     live_fd = os.open(state["log"], os.O_RDONLY)
     fcntl.flock(live_fd, fcntl.LOCK_EX)  # held until we exit: our liveness
     log_fd = os.open(state["log"], os.O_WRONLY | os.O_APPEND)
-    ctl = {"child": None, "stopped": False}
+    try:
+        state = run_command(state, state_path, log_fd)
+        if state.get("wake") == "pending":
+            wake(state, state_path, log_fd)
+    finally:
+        os.close(log_fd)
+        os.close(live_fd)
+    return EXIT[state["status"]]
+
+
+def run_command(state, state_path, log_fd):
+    """Run the gate command under the slow lock if it needs one; return the final state."""
+    ctl = {"child": None, "stopped": False, "killAt": None}
 
     def on_term(signum, frame):
-        ctl["stopped"] = True
         if ctl["child"] is None:
+            ctl["stopped"] = True
             raise Stopped()
-        # The child is in our process group and got the signal too.
+        if not ctl["stopped"]:
+            # The command has its own process group: pass the stop on, and
+            # escalate after the grace period ourselves, so we live to wake.
+            ctl["stopped"] = True
+            ctl["killAt"] = time.monotonic() + state.get("stopGrace", STOP_GRACE_SECONDS)
+            signal_group(ctl["child"].pid, signal.SIGTERM)
 
     old_handler = signal.signal(signal.SIGTERM, on_term)
     lock_fd = None
@@ -455,9 +551,9 @@ def supervise(state_path):
                 lock_fd = take_slow_lock(state, state_path)
             state.update(status="running", startedAt=now())
             write_state(state_path, state)
-            os.write(log_fd, f"[gate.py] {state['id']}: {state['command']}\n".encode())
+            os.write(log_fd, f"[run-tests.py] {state['id']}: {state['command']}\n".encode())
             env = dict(os.environ, PASEO_ORCH_LANE=str(state["lane"]),
-                       PASEO_ORCH_GATE_RUN=state["id"])
+                       PASEO_ORCH_TEST_RUN=state["id"])
             # Block SIGTERM until ctl["child"] is set, so a stop can't land in
             # between and leave the command running; the child unblocks it.
             signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
@@ -466,49 +562,148 @@ def supervise(state_path):
                     state["command"], shell=True, cwd=state["worktree"],
                     stdin=subprocess.DEVNULL, stdout=log_fd, stderr=subprocess.STDOUT,
                     env=env, pass_fds=() if lock_fd is None else (lock_fd,),
-                    preexec_fn=unblock_sigterm)
+                    start_new_session=True, preexec_fn=unblock_sigterm)
                 ctl["child"] = child
             finally:
                 signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
             state["childPid"] = child.pid
             write_state(state_path, state)
-            code = child.wait()
+            code = wait_child(child, ctl)
         except Stopped:
-            reason = "stopped by gate.py stop before the command started"
+            reason = "stopped by run-tests.py stop before the command started"
         except OSError as e:
             reason = f"couldn't run the command: {e}"
         if ctl["stopped"] and reason is None:
-            reason = "stopped by gate.py stop"
+            reason = "stopped by run-tests.py stop"
         elif code is not None and code < 0:
             reason = f"killed by signal {-code}"
         state.update(status="passed" if code == 0 and not ctl["stopped"] else "failed",
                      exitCode=code, endedAt=now())
         if reason:
             state["reason"] = reason
-        os.write(log_fd, (f"[gate.py] {state['status']}, exit code {code}, after "
+        os.write(log_fd, (f"[run-tests.py] {state['status']}, exit code {code}, after "
                           f"{int(state['endedAt'] - state['createdAt'])}s\n").encode())
         write_state(state_path, state)
     finally:
-        signal.signal(signal.SIGTERM, old_handler)
+        # Once the result is recorded, a late stop must not cut the wake short.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN if state.get("wake") == "pending" else old_handler)
         if lock_fd is not None:
             os.close(lock_fd)  # the command's copy keeps the lock until it's gone
-        os.close(log_fd)
-        os.close(live_fd)
-    return EXIT[state["status"]]
+    return state
 
 
-# ------------------------------------------------------- wait/status/stop
+def wait_child(child, ctl):
+    """The command's exit code; after a stop, SIGKILL its group once the grace period is over."""
+    while True:
+        try:
+            return child.wait(timeout=0.2)
+        except subprocess.TimeoutExpired:
+            if ctl["killAt"] is not None and time.monotonic() >= ctl["killAt"]:
+                signal_group(child.pid, signal.SIGKILL)
+                ctl["killAt"] = None
 
-def cmd_wait(rid, max_seconds):
-    if not 0 <= max_seconds <= WAIT_CAP:
-        raise Fail(f"--max-seconds must be between 0 and {WAIT_CAP}")
-    path = lookup(rid)
-    deadline = time.monotonic() + max_seconds
-    state = current(path)
-    while state["status"] not in FINAL and time.monotonic() < deadline:
-        time.sleep(max(0.0, min(POLL_SECONDS, deadline - time.monotonic())))
-        state = current(path)
-    return report(state)
+
+# -------------------------------------------------------------------- wake
+
+def wake_delays(give_up_after=WAKE_GIVE_UP):
+    """0, 5, 20, 60, then every WAKE_RETRY_EVERY until give_up_after seconds have been waited."""
+    delays, total = [0, *WAKE_RETRY_DELAYS], sum(WAKE_RETRY_DELAYS)
+    while total + WAKE_RETRY_EVERY <= give_up_after:
+        delays.append(WAKE_RETRY_EVERY)
+        total += WAKE_RETRY_EVERY
+    return delays
+
+
+def paseo(args, runner=subprocess.run):
+    """(ok, stdout or the error). PASEO_AGENT_ID is dropped: in the runner it's the woken
+    agent's own ID, and paseo would present the message as sent by the agent to itself."""
+    env = {k: v for k, v in os.environ.items() if k != "PASEO_AGENT_ID"}
+    try:
+        proc = runner(["paseo", *args], capture_output=True, text=True, encoding="utf-8",
+                      timeout=PASEO_TIMEOUT, env=env)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+    if proc.returncode == 0:
+        return True, proc.stdout or ""
+    return False, (proc.stderr or proc.stdout or "").strip() or f"exit {proc.returncode}"
+
+
+def check_agent(agent, runner=subprocess.run):
+    """("ok" | "archived" | "gone" | "error", detail)."""
+    ok, out = paseo(["inspect", agent, "--json"], runner)
+    if not ok:
+        if "AGENT_NOT_FOUND" in out:
+            return "gone", "the agent isn't in Paseo any more"
+        return "error", f"paseo inspect: {out[:200]}"
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return "error", "paseo inspect: bad JSON"
+    if not isinstance(data, dict):
+        return "error", "paseo inspect: expected a JSON object"
+    if data.get("Archived"):
+        return "archived", "the agent is archived, and a message would revive it"
+    return "ok", None
+
+
+def wake(state, state_path, log_fd, sleep=time.sleep, runner=subprocess.run):
+    """Send the agent the result line, retried with backoff. Saves are best-effort: nothing stops the wake."""
+    def log(text):
+        os.write(log_fd, f"[run-tests.py] {text}\n".encode())
+
+    def save(**fields):
+        state.update(fields)
+        try:
+            write_state(state_path, state)
+        except Fail as e:
+            log(f"couldn't save the run state: {e}")
+
+    message = wake_message(state)
+    save(message=message)
+    error = None
+    for attempt, delay in enumerate(wake_delays(), start=1):
+        if delay:
+            sleep(delay)
+        kind, detail = check_agent(state["agent"], runner)
+        if kind in ("archived", "gone"):
+            log(f"not waking {state['agent']}: {detail}")
+            return save(wake="skipped", wakeReason=detail)
+        if kind == "ok":
+            ok, out = paseo(["send", state["agent"], "--behavior", "queue", "--no-wait",
+                             "--prompt", message], runner)
+            if ok:
+                log(f"woke {state['agent']} (attempt {attempt})")
+                return save(wake="delivered")
+            detail = f"paseo send: {out[:200]}"
+        error = detail
+        log(f"wake attempt {attempt} failed: {error}")
+    save(wake="failed", wakeReason=f"gave up after {attempt} attempts: {error}")
+
+
+# ------------------------------------------------------------ status/stop
+
+def cmd_status(rid):
+    return report(current(lookup(rid)))
+
+
+def cmd_list(setup_path):
+    """Every run under the setup, one brief JSON object per line, oldest first."""
+    run_dir = os.path.join(os.path.dirname(os.path.abspath(setup_path)), RUN_DIR)
+    try:
+        names = sorted(n for n in os.listdir(run_dir) if n.endswith(".json"))
+    except FileNotFoundError:
+        names = []
+    except OSError as e:
+        raise Fail(f"can't list {run_dir}: {e}")
+    for name in names:
+        try:
+            state = current(os.path.join(run_dir, name))
+            line = json.dumps(summary(state, brief=True))
+        except (Fail, KeyError, TypeError) as e:
+            print(f"run-tests.py: skipping {name}: {e!r}", file=sys.stderr)
+            continue
+        print(line)
+    return 0
 
 
 def wait_final(path, seconds):
@@ -521,11 +716,14 @@ def wait_final(path, seconds):
 
 
 def cmd_stop(rid):
+    """SIGTERM to the runner, which stops the command (SIGKILL after its grace period), records the
+    end and wakes the agent. Only a runner that doesn't finish in time is killed, with its command."""
     path = lookup(rid)
     state = current(path)
     if state["status"] not in FINAL:
+        grace = state.get("stopGrace", STOP_GRACE_SECONDS)
         signal_group(state["pid"], signal.SIGTERM)
-        state = wait_final(path, STOP_GRACE_SECONDS)
+        state = wait_final(path, grace + STOP_EXTRA_SECONDS)
         if state["status"] not in FINAL:
             signal_group(state["pid"], signal.SIGKILL)
             state = wait_final(path, 5.0)
@@ -539,7 +737,7 @@ def run_step(key, command, worktree, env, budget, log, log_fd):
 
     No pipe: a background process the step leaves behind can hold its
     stdout open for as long as it likes without holding us up."""
-    os.write(log_fd, f"[gate.py] {key}: {command}\n".encode())
+    os.write(log_fd, f"[run-tests.py] {key}: {command}\n".encode())
     start = os.fstat(log_fd).st_size
     if budget <= 0:
         return {"exitCode": None, "timedOut": True, "output": []}
@@ -567,8 +765,8 @@ def run_step(key, command, worktree, env, budget, log, log_fd):
 
 
 def cmd_teardown(args):
-    if not 0 < args.max_seconds <= WAIT_CAP:
-        raise Fail(f"--max-seconds must be above 0 and at most {WAIT_CAP}")
+    if not 0 < args.max_seconds <= TEARDOWN_CAP:
+        raise Fail(f"--max-seconds must be above 0 and at most {TEARDOWN_CAP}")
     setup_path = os.path.abspath(args.setup)
     gates = load_gates(setup_path)
     evidence, teardown = gates.get("cleanupEvidence"), gates.get("teardown")
@@ -583,7 +781,7 @@ def cmd_teardown(args):
     steps = ([("evidenceBefore", evidence)] if evidence else []) + \
             ([("teardown", teardown)] if teardown else []) + \
             ([("evidenceAfter", evidence)] if evidence else [])
-    run_dir = os.path.join(os.path.dirname(setup_path), "gate")
+    run_dir = os.path.join(os.path.dirname(setup_path), RUN_DIR)
     try:
         os.makedirs(run_dir, exist_ok=True)
     except OSError as e:
@@ -614,7 +812,7 @@ def positive_int(text):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="gate.py", description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(prog="run-tests.py", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("start", "teardown"):
         p = sub.add_parser(name)
@@ -623,29 +821,29 @@ def main(argv=None):
         p.add_argument("--worktree")
         if name == "start":
             p.add_argument("--gate", choices=("fast", "slow"), required=True)
+            who = p.add_mutually_exclusive_group()
+            who.add_argument("--agent", help="Paseo agent to wake (default: $PASEO_AGENT_ID)")
+            who.add_argument("--no-wake", action="store_true", help="wake nobody")
         else:
-            p.add_argument("--max-seconds", type=float, default=DEFAULT_WAIT)
-    for name in ("wait", "status", "stop"):
-        p = sub.add_parser(name)
-        p.add_argument("--id", required=True)
-        if name == "wait":
-            p.add_argument("--max-seconds", type=float, default=DEFAULT_WAIT)
+            p.add_argument("--max-seconds", type=float, default=DEFAULT_TEARDOWN)
+    which = sub.add_parser("status").add_mutually_exclusive_group(required=True)
+    which.add_argument("--id")
+    which.add_argument("--setup")
+    sub.add_parser("stop").add_argument("--id", required=True)
     sub.add_parser("_supervise").add_argument("--state", required=True)
     args = ap.parse_args(argv)
     try:
         if args.cmd == "start":
             return cmd_start(args)
-        if args.cmd == "wait":
-            return cmd_wait(args.id, args.max_seconds)
         if args.cmd == "status":
-            return cmd_wait(args.id, 0)
+            return cmd_status(args.id) if args.id else cmd_list(args.setup)
         if args.cmd == "stop":
             return cmd_stop(args.id)
         if args.cmd == "teardown":
             return cmd_teardown(args)
         return supervise(args.state)
     except Fail as e:
-        print(f"gate.py: {e}", file=sys.stderr)
+        print(f"run-tests.py: {e}", file=sys.stderr)
         return e.code
 
 

@@ -71,17 +71,17 @@ Roles that spawn agents (orchestrator, scoper, lead, merger):
 
 ## Long-running commands
 
-- Test suites can run far longer than one tool call allows. Run gates
-  through the gate runner, `scripts/gate.py`:
+- Run every gate through `scripts/run-tests.py`, never directly:
   `start --setup <setup file> --lane <N> --gate fast|slow` launches the
-  suite in the background and prints a run ID, and `wait --id <id>` blocks
-  for under 10 minutes and prints its status (exit 0 passed, 1 failed, 75
-  still running). Call `wait` again until it finishes, all within one
-  turn. `teardown --setup <setup file> --lane <N>` runs the teardown and
-  prints the cleanup evidence.
-- The gate runner takes turns on the host, so parallel lanes don't collide.
-  Never run a slow suite outside it. If a gate hangs, `gate.py stop --id
-  <id>`; never kill its processes by hand.
+  suite in the background, prints a run ID and returns at once. Then end
+  your turn. When the run ends you're woken with one `run-tests.py:` line
+  (passed or failed, exit code, counts) and the `status --id <id>` command
+  that prints the result, with the log's tail on a failure.
+- Slow gates take turns across the host, so parallel lanes don't collide.
+  If a run hangs, `run-tests.py stop --id <id>` (you're still woken);
+  never kill its processes by hand.
+- `run-tests.py teardown --setup <setup file> --lane <N>` runs the
+  teardown within your turn and prints the cleanup evidence.
 - Before calling a red gate a flake: rerun the failing test alone, rerun
   the full suite from fresh state, and check the host's load.
 

@@ -101,9 +101,30 @@ happens in its own session.
       Paseo? Also unverified: whether Paseo-spawned pi agents get Paseo's
       MCP tools (package C runs leads and the merger on pi; on the
       macbook pi loads MCP through `pi-mcp-adapter`).
-    - **Review `gate.py`'s mechanics (Aaron isn't sure they're right).**
-      Its 590 s wait cap (`gate.py:85`) comes from Claude Code's 600 s
-      shell limit; pi's and Codex's limits are unknown.
+    - **`gate.py` is now `run-tests.py` (Aaron, 2026-12-18).** Its
+      chunked `wait` existed so a lead's turn wouldn't end mid-gate and
+      fire a finish notice; nobody gets finish notices now. The agent
+      starts a run and ends its turn, and the runner wakes it with one
+      queued `paseo send` (never to an archived agent) pointing at the
+      result. No shell limit matters any more. `poll.py` doesn't count an
+      agent waiting on a run as idle or stalled, and reports a wake that
+      never arrived. The host-wide slow lock, fresh log per run and
+      dead-runner detection are unchanged. The orchestrator checks that
+      the gate commands in `setup.json` are still accurate before
+      launching leads, and warns Aaron when they aren't. Spotting an
+      issue that might need them changed is the scoper's job (it reads
+      the issue; the orchestrator doesn't): it adds a `gates:` line to its
+      hand-off, which the orchestrator passes on. 100% line and branch coverage on both
+      scripts. Live-checked against the Paseo daemon (a real wake
+      delivered; an archived agent left alone). Reviewed by an
+      independent Sonnet 5.5 agent; its findings were fixed: `stop`'s
+      SIGKILL no longer kills the runner (the command has its own
+      session, and the runner escalates itself and still wakes the
+      agent), a run's first milliseconds no longer read as failed,
+      `poll.py` reads runs before agents, and a run with no result after
+      `--test-run-max` (2 h) is reported. Left as known: a `paseo send`
+      that times out but was delivered is retried (a duplicate wake), and
+      `ci-wait.py` still has no archived-agent check.
     - **Move `.pi/paseo-orchestration` to `.paseo-orchestration` in the
       project root.** The state directory is named after the pi harness.
   - **Explore a mechanism for stuck agents (Aaron, 2026-12-16).** The
@@ -232,7 +253,7 @@ settled, kept for its reasoning.
     the model has to make rather than its final response, which the
     harness guarantees. Unknown how often pi or DeepSeek models forget.
   - **Background scripts stay as they are (Aaron).** `poll.py`,
-    `ci-wait.py` and `gate.py` keep waking agents with an agentless
+    `ci-wait.py` and `run-tests.py` keep waking agents with an agentless
     `paseo send --behavior queue`; they aren't agent-to-agent messages.
   - **Done (`564058a`).** `spawn-args.py spawn` sets `notifyOnFinish`
     true only for scouts and implementers. `spawn-args.py handoff` prints
@@ -376,7 +397,9 @@ real Paseo daemon (0.21.3). The setup-file fields they read are in
   a model, so it's a detached watcher that wakes the orchestrator with
   `paseo send --behavior queue` only when something needs it. Never
   messages an orchestrator that's archived or no longer `owner` (R1).
-- `gate.py`: background gate runner, host-wide slow lock (R9).
+- `gate.py`: background gate runner, host-wide slow lock (R9). Renamed
+  `run-tests.py` (2026-12-18), and it now wakes the agent that started
+  the run instead of being waited on.
 - `nit-guard.py`: **parked** (Aaron, 2026-12-16) in
   `docs/paseo-orchestration/parked/`, unwired. It guessed comment syntax
   per file extension, and its reviewer found five ways past it. Moot now
@@ -890,6 +913,8 @@ prompt and into code.
       v2 keeps that goal with a gate-runner script (C4): it starts the suite
       in the background, and a wait command blocks for under 10 minutes per
       call, so the worker calls it repeatedly within one turn.
+      *(Superseded 2026-12-18: finish notices are gone, so `run-tests.py`
+      wakes the agent instead and the agent ends its turn; see Status.)*
 - [x] **R10 Who writes briefs?** *(Added by Aaron, 2026-12-16.)* Under
       the blind-manager rule, the orchestrator may not write briefs at all.
       A worker needs only the issue number and other relevant context.

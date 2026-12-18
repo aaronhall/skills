@@ -117,6 +117,7 @@ class FakePaseo:
         self.on_inspect = None
         self.extra = []         # rows ls prints that aren't agents (junk)
         self.ci = []            # watches `ci-wait.py status` prints
+        self.runs = []          # runs `run-tests.py status` prints
 
     def set(self, agent_id, **kw):
         self.rows[agent_id] = ls_row(agent_id, **kw)
@@ -132,6 +133,12 @@ class FakePaseo:
                     raise text
                 return subprocess.CompletedProcess(argv, code, "", text)
             return subprocess.CompletedProcess(argv, 0, "".join(json.dumps(w) + "\n" for w in self.ci), "")
+        if argv[:3] == [sys.executable, poll.RUN_TESTS, "status"]:
+            self.calls.append(["run-tests", *argv[2:]])
+            if "run-tests" in self.fail:
+                code, text = self.fail["run-tests"]
+                return subprocess.CompletedProcess(argv, code, "", text)
+            return subprocess.CompletedProcess(argv, 0, "".join(json.dumps(r) + "\n" for r in self.runs), "")
         assert argv[0] == "paseo", argv
         self.calls.append(argv)
         if kw.get("env") is not None:
@@ -186,7 +193,7 @@ def write_models(skill_dir, data=MODELS):
 
 
 CFG = {"interval": 120, "stall_after": 1200, "notice_grace": 300, "max_lifetime": 43200,
-       "usage_threshold": 90, "usage_lookahead": 600, "usage_sources": ["claude"]}
+       "usage_threshold": 90, "usage_lookahead": 600, "test_run_max": 7200, "usage_sources": ["claude"]}
 
 
 def git(cwd, *args):
@@ -464,6 +471,40 @@ class CiWait(TempDir):
                          {"a": "live", "b": "dead", "c": "dead", "d": "undelivered", "e": "finished"})
 
 
+class RunTests(TempDir):
+    def test_runs_are_read_from_run_tests_status(self):
+        fake = FakePaseo()
+        fake.runs = [run_row(LEAD, "pending"), run_row(MERGER, "delivered")]
+        self.assertEqual(poll.suite_runs("/s/setup.json", fake), fake.runs)
+        self.assertEqual(fake.calls, [["run-tests", "status", "--setup", "/s/setup.json"]])
+
+    def test_run_tests_failures_raise(self):
+        fake = FakePaseo()
+        fake.fail["run-tests"] = (2, "can't list")
+        with self.assertRaisesRegex(poll.PaseoError, "run-tests status: exit 2: can't list"):
+            poll.suite_runs("/s", fake)
+
+    def test_real_run_tests_status_output(self):
+        """Against the real run-tests.py: a runner that died while waking reads as a failed wake."""
+        run_dir = self.path("pi", "run-tests")
+        os.makedirs(run_dir)
+        setup = self.path("pi", "setup.json")
+        with open(setup, "w") as fh:
+            json.dump({"gates": {}}, fh)
+        for rid, wake in (("12-slow-20261216T110000Z-aaaaaa", "pending"),
+                          ("12-fast-20261216T110000Z-bbbbbb", "delivered")):
+            log = os.path.join(run_dir, rid + ".log")
+            open(log, "w").close()  # nobody holds its lock: the runner is gone
+            with open(os.path.join(run_dir, rid + ".json"), "w") as fh:
+                json.dump({"id": rid, "status": "passed", "gate": rid.split("-")[1], "lane": 12,
+                           "agent": LEAD, "wake": wake, "createdAt": NOW, "endedAt": NOW + 60,
+                           "exitCode": 0, "log": log}, fh)
+        runs = {r["id"]: r for r in poll.suite_runs(setup)}
+        self.assertEqual(runs["12-slow-20261216T110000Z-aaaaaa"]["wake"], "failed")
+        self.assertEqual(runs["12-fast-20261216T110000Z-bbbbbb"]["wake"], "delivered")
+        self.assertEqual(poll.waiting_on_runs(runs.values()), set())
+
+
 # ---------------------------------------------------------------- evaluate
 
 def wave(lanes=None, merger=MERGER):
@@ -476,9 +517,19 @@ def lane(status="building", agents=(), worktree=""):
             "agents": [{"role": r, "round": n, "agentId": i} for r, n, i in agents]}
 
 
-def snap(agents, perms=None, git=None, usage=None, ci=()):
+def snap(agents, perms=None, git=None, usage=None, ci=(), runs=()):
     return {"agents": agents, "perms": perms or {}, "git": git or {}, "usage": usage, "ciWatches": ci and list(ci),
-            "errors": []}
+            "testRuns": list(runs), "errors": []}
+
+
+def run_row(agent_id, wake, rid="12-slow-20261216T110000Z-abcdef", created=NOW - 600, status="passed"):
+    """One line of `run-tests.py status --setup` output."""
+    run = {"id": rid, "status": status, "gate": "slow", "lane": 12, "agent": agent_id, "wake": wake,
+           "createdAt": created, "elapsedSeconds": 60, "log": "/x.log"}
+    if wake == "failed":
+        run.update(wakeReason="gave up after 15 attempts: paseo send: refused",
+                   message=f"run-tests.py: lane 12 slow gate {status} (exit 0; 1m 0s). Result: python3 x status --id {rid}")
+    return run
 
 
 def agent(status="idle", ago=60, archived=False, parent=None, role=None):
@@ -672,6 +723,61 @@ class EvaluateAgents(unittest.TestCase):
         found, _ = poll.evaluate(wave(), snap({MERGER: agent("running")}, ci=watches), {}, CFG, NOW, NOW)
         self.assertEqual([f["key"] for f in found], ["ciwait:undated"])
 
+    def test_an_agent_waiting_for_a_test_run_is_not_idle(self):
+        state = wave({"12": lane(agents=[("lead", 1, LEAD)])})
+        memory = {"lanes": {"12": {"fp": poll.digest(state["lanes"]["12"]), "changedAt": NOW - 3600}}}
+        live = {LEAD: agent(ago=400), MERGER: agent("running")}
+        found, _ = poll.evaluate(state, snap(live, runs=[run_row(LEAD, "pending")]), memory, CFG, NOW, NOW - 7200)
+        self.assertEqual(found, [])
+        # Someone else's run doesn't count, nor a run that already woke it, nor unreadable runs.
+        for runs in ([run_row(REVIEWER, "pending")], [run_row(LEAD, "delivered")], None):
+            found, _ = poll.evaluate(state, dict(snap(live), testRuns=runs), memory, CFG, NOW, NOW - 7200)
+            self.assertEqual([f["key"] for f in found], [f"agent:{LEAD}"], runs)
+        # An error is still an error.
+        errored = dict(live, **{LEAD: agent("error", ago=30)})
+        found, _ = poll.evaluate(state, snap(errored, runs=[run_row(LEAD, "pending")]), memory, CFG, NOW, NOW - 7200)
+        self.assertEqual([f["key"] for f in found], [f"agent:{LEAD}"])
+
+    def test_a_failed_wake_is_reported_with_its_result_line(self):
+        state = wave({"12": lane(agents=[("lead", 0, OLD_LEAD), ("lead", 1, LEAD)])})
+        live = {LEAD: agent("running", ago=30), OLD_LEAD: agent(ago=30), MERGER: agent("running")}
+        runs = [run_row(LEAD, "failed"), run_row(OLD_LEAD, "failed", rid="12-slow-20261216T100000Z-000000")]
+        found, _ = poll.evaluate(state, snap(live, runs=runs), {}, CFG, NOW, NOW)
+        self.assertEqual(texts(found), [
+            "#12 lead r1 (1ead0000): its slow test run 12-slow-20261216T110000Z-abcdef ended passed, but the "
+            "wake never reached it (gave up after 15 attempts: paseo send: refused); result line: run-tests.py: "
+            "lane 12 slow gate passed (exit 0; 1m 0s). Result: python3 x status --id 12-slow-20261216T110000Z-abcdef"])
+        self.assertEqual(found[0]["key"], "tests:12-slow-20261216T110000Z-abcdef")
+        # A newer run since means the agent moved on.
+        newer = runs + [run_row(LEAD, "delivered", rid="12-fast-20261216T113000Z-ffffff", created=NOW - 60)]
+        self.assertEqual(poll.evaluate(state, snap(live, runs=newer), {}, CFG, NOW, NOW)[0], [])
+        bare = [dict(run_row(LEAD, "failed"), message=None)]
+        self.assertIn("result line: none recorded", texts(poll.evaluate(state, snap(live, runs=bare), {}, CFG, NOW, NOW)[0])[0])
+
+    def test_a_run_with_no_result_after_test_run_max_is_reported(self):
+        """Reviewer: a pending wake mutes idle and stall reports, so a wedged run must speak for itself."""
+        state = wave({"12": lane(agents=[("lead", 1, LEAD)])})
+        live = {LEAD: agent(ago=9000), MERGER: agent("running")}
+        queued = dict(run_row(LEAD, "pending", status="queued"), elapsedSeconds=7200,
+                      queuedBehind="3-slow-20261216T000000Z-abcdef")
+        found, _ = poll.evaluate(state, snap(live, runs=[queued]), {}, CFG, NOW, NOW)
+        self.assertEqual(texts(found), ["#12 lead r1 (1ead0000): its slow test run 12-slow-20261216T110000Z-abcdef "
+                                        "has been queued for 2h00m with no result, queued behind "
+                                        "3-slow-20261216T000000Z-abcdef"])
+        for run in (dict(queued, elapsedSeconds=7199), dict(queued, status="passed")):
+            self.assertEqual(poll.evaluate(state, snap(live, runs=[run]), {}, CFG, NOW, NOW)[0], [])
+        running = dict(queued, status="running")
+        del running["queuedBehind"]
+        self.assertTrue(texts(poll.evaluate(state, snap(live, runs=[running]), {}, CFG, NOW, NOW)[0])[0]
+                        .endswith("has been running for 2h00m with no result"))
+
+    def test_merger_waiting_for_a_test_run_is_not_a_stall_and_its_failed_wake_is_reported(self):
+        idle = {MERGER: agent("idle", ago=1300)}
+        self.assertEqual(poll.evaluate(wave(), snap(idle, runs=[run_row(MERGER, "pending")]), {}, CFG, NOW, NOW)[0], [])
+        found, _ = poll.evaluate(wave(), snap(idle, runs=[run_row(MERGER, "failed")]), {}, CFG, NOW, NOW)
+        self.assertEqual([f["key"] for f in found], ["tests:12-slow-20261216T110000Z-abcdef", "stall:merger"])
+        self.assertIn("no ci-wait watch or test run to wake it", found[1]["text"])
+
     def test_idle_merger_stall_counts_only_live_ci_wait_watches(self):
         idle = {MERGER: agent("idle", ago=1300)}
         for watches in ([ci_watch("starting")], [ci_watch("waking", "green", False)]):
@@ -765,6 +871,14 @@ class EvaluateStall(TempDir):
         self.assertEqual(texts(found), [f"#12 (building): possible stall, nothing changed for 20m: #12 lead r1 "
                                         f"(1ead0000) idle, updated 2h58m ago; #12 reviewer r1 (7e71e700) error, "
                                         f"updated 2h56m ago; {poll.git_facts(poll.git_state(self.repo))}"])
+
+    def test_no_stall_while_a_current_agent_waits_for_a_test_run(self):
+        """A slow suite can run for over an hour with nothing else changing."""
+        self.agents[LEAD] = agent("idle", ago=9000)
+        _, memory = self.run_at(NOW, {})
+        s = snap(self.agents, git={"12": poll.git_state(self.repo)}, runs=[run_row(LEAD, "pending")])
+        found, _ = poll.evaluate(self.state, s, memory, CFG, NOW + 1200, NOW - 9000)
+        self.assertEqual([f for f in found if f["key"] == "stall:12"], [])
 
     def test_stall_with_no_current_agent(self):
         self.state["lanes"]["12"]["agents"] = []
@@ -1084,6 +1198,16 @@ class Pass(TempDir):
         self.fake.fail["ci-wait"] = (2, "boom")
         self.assertEqual(self.run_pass(NOW + 240), (None, None))
         self.assertTrue(any("check failed: ci-wait status: exit 2: boom" in line for line in self.lines))
+
+    def test_run_tests_failures_are_logged(self):
+        self.fake.set(LEAD, status="running", ago=5)
+        self.fake.fail["run-tests"] = (2, "boom")
+        self.assertEqual(self.run_pass(), (None, None))
+        self.assertIn(["run-tests", "status", "--setup", self.setup], self.fake.calls)
+        # Read before the agents (reviewer: a wake landing between the reads faked an idle agent).
+        calls = [c[:2] for c in self.fake.calls]
+        self.assertLess(calls.index(["run-tests", "status"]), calls.index(["paseo", "ls"]))
+        self.assertTrue(any("check failed: run-tests status: exit 2: boom" in line for line in self.lines))
 
     def test_usage_and_permit_failures_are_logged(self):
         self.fake.set(LEAD, status="running", ago=5)
