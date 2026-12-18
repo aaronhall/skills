@@ -478,7 +478,7 @@ class Status(RunTestsTest):
     def test_corrupt_state_exits_2(self):
         self.write_setup(fast="true")
         run = self.start()
-        self.wait(run["id"])
+        self.wait(run["id"], woken=True)  # else the runner's last save can overwrite the garbage
         with open(self.state_path(run["id"]), "w") as f:
             f.write("{garbage")
         code, _, err = self.run_main("status", "--id", run["id"])
