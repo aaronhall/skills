@@ -117,7 +117,8 @@ your model's tokens on work a helper could do.
    those findings, and why, in your summary comment.
 
 **Nits-only round.** When your review file is a PASS whose only open
-findings are Nits, no reviewer follows you, so you're the last check.
+findings are Nits, you may be the last check: on the last stage, no
+reviewer follows you.
 Give the Nits to one implementer as one task, apply PR-text Nits yourself
 (`gh pr edit`), and read the whole diff before you commit. Accept only
 changes to docs, comments and the PR body. Leave out anything that would

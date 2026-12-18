@@ -65,11 +65,11 @@ Grade by consequence, never by round or diff size.
   Non-goal work.
 - **FAIL**: otherwise. Name the failing acceptance line or finding.
 - The next lead treats your findings per the stage's disposition
-  (`lead.md`), and fixes Nits either way. A PASS whose only open findings
-  are Nits gets one last round of Nit fixes with no review after it, so
+  (`lead.md`), and fixes Nits either way. A last-stage PASS whose only open
+  findings are Nits gets one last round of Nit fixes with no review after it, so
   never grade a finding Nit if fixing it could change behavior.
-- The package sets the round cap. TODO (Aaron, G9): what the last round
-  asks for on FAIL.
+- Each stage has a round cap (`packages.md`). TODO (Aaron, G9): what the
+  last round asks for on FAIL.
 
 ## Never
 

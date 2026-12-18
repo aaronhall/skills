@@ -122,24 +122,26 @@ the wave branch or parked.
    `gates:` line (the issue might need them changed): pass that line on
    as is. Then create the issue's workspace and spawn a lead
    in it. The lead's spawn creates the issue's notes file.
-5. **Review.** When the lead hands off, spawn a new reviewer for that
-   round. The package's stages say which reviewer model each round uses
-   and when a stage ends (`packages.md`).
-6. **Relay.** Read only the reviewer's envelope.
-   - FAIL: spawn a new lead with the review file path, then a new reviewer
-     when it hands off.
-   - PASS before the package's last stage: a new reviewer on the next
-     stage.
+5. **Review.** When a lead hands off, spawn a new reviewer. Round 1's
+   lead goes to stage 1. After that, the stage moves on once the review
+   the lead answered was a PASS or used up its stage's cap; otherwise, and
+   always on the last stage, it stays (`packages.md`).
+6. **Relay.** Read only the reviewer's envelope, and record its stage
+   with the verdict.
+   - FAIL: spawn a new lead with the review file and its stage. On the
+     last stage with its cap used up, the lane is exhausted instead (7).
+   - PASS before the last stage: a new lead with the review file if
+     anything is open, otherwise a reviewer on the next stage now.
    - PASS on the last stage, with open P3s: TODO (Aaron, G9). Until then,
      as in v1: a new lead fixes or declines them (and fixes any Nits), and
-     a new reviewer checks the result.
+     a new reviewer on the last stage checks the result.
    - PASS on the last stage, with only Nits open: spawn a new lead with the
      review file (status `nits`). No reviewer follows: when it hands off,
      hand the lane to the merger.
    - PASS on the last stage, nothing open: the lane is done.
-7. **Round cap.** The package sets it. A lane at its cap without a PASS is
-   exhausted: tell Aaron (issue, PR, each round's verdict and review file),
-   and leave its agents idle until he decides.
+7. **Exhausted.** A FAIL on the last stage with its cap used up exhausts
+   the lane: tell Aaron (issue, PR, each round's verdict and review file),
+   set it `parked`, and leave its agents idle until he decides.
 8. **Hand off** (below) each lane as soon as it's done.
 
 Never reuse a lead or a reviewer across rounds.
@@ -161,8 +163,8 @@ rebases, and watches CI (`merger.md`). Your part is mechanical:
 - **CI failed:** when the merger reports a lane's CI failed on a head SHA,
   the lane is yours again. Run a fix round: a new lead with that SHA (it
   investigates; nobody tells it what failed), then a new reviewer on the
-  package's last stage, then hand it off again. It counts toward the
-  round cap.
+  package's last stage, then hand it off again. That review counts
+  toward the last stage's cap.
 - **CI `no CI`, `timeout` or `error`:** nothing for a lead to fix. Tell
   Aaron (issue, PR, SHA, the merger's line) and relay his answer to the
   merger (**Aaron**).
@@ -194,7 +196,7 @@ memory, check both against Paseo and git. Once verified, the file wins.
     "<N>": { "workspaceId": "", "worktree": "", "branch": "",
              "pr": 0, "headSha": "", "round": 0, "status": "",
              "agents": [ { "role": "", "round": 0, "agentId": "" } ],
-             "verdicts": [ { "round": 0, "verdict": "", "p1": 0, "p2": 0, "p3": 0, "nit": 0,
+             "verdicts": [ { "round": 0, "stage": 0, "verdict": "", "p1": 0, "p2": 0, "p3": 0, "nit": 0,
                              "report": "" } ] }
   }
 }
