@@ -568,9 +568,26 @@ class MergeReviewer(Base):
         args = self.ARGS[:-4]
         self.refuse_spawn(2, "merge-reviewer needs --landed", "merge-reviewer", *args)
 
+    def landed_line(self, *entries):
+        args = list(self.ARGS[:-4])
+        for e in entries:
+            args += ["--landed", e]
+        lines = self.spawn("merge-reviewer", *args)["initialPrompt"].split("\n")
+        return next(ln for ln in lines if ln.startswith("Landed: "))
+
+    def test_landed_entries_can_be_partial(self):
+        # sync.py's landed.prs can name a PR with no issue (or none of the wave's
+        # leads), and a commit with no PR at all.
+        self.assertEqual(
+            self.landed_line(f"38:10:{LEAD_ID}", "41:12", "#42", "commit:ABCDEF012345"),
+            f"Landed: PR #38 (issue #10, lead `{LEAD_ID}`); PR #41 (issue #12); PR #42; "
+            "commit `abcdef012345` (no PR).")
+
     def test_malformed_landed_entry_is_refused(self):
-        self.refuse_spawn(2, "--landed takes <PR>:<issue>:<lead agentId>", "merge-reviewer",
-                          *self.ARGS, "--landed", "38")
+        for bad in ("38:", "38::" + LEAD_ID, f"38:{LEAD_ID}", "commit:", "commit:xyz1234", "commit:abc",
+                    "abcdef0", f"38:10:{LEAD_ID}:x"):
+            self.refuse_spawn(2, "--landed takes <PR>[:<issue>[:<lead agentId>]] or commit:<sha>",
+                              "merge-reviewer", *self.ARGS, "--landed", bad)
 
     def test_landed_entry_with_non_ascii_digits_is_refused(self):
         self.refuse_spawn(2, "--landed takes", "merge-reviewer", *self.ARGS, "--landed", f"3\u00b2:10:{LEAD_ID}")

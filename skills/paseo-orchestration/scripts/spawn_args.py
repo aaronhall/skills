@@ -71,7 +71,10 @@ spawn: `create_agent` arguments: title, labels (role, issue, round and
   present, replaces `package.stages` (reviewer models and the lead's
   disposition alike).
 
-  --landed is `<PR>:<issue>:<lead agentId>`, one per landed PR.
+  --landed, one per entry in sync.py's `landed.prs`: `<PR>:<issue>:<lead
+  agentId>` for a lane's PR, `<PR>:<issue>` or `<PR>` for a PR with no
+  lead or issue to name, and `commit:<sha>` per commit of an entry whose
+  `pr` is null.
   --fix names a fix-round task the lead briefs (review findings, a CI
   failure): letters, digits, `.`, `_` and `-`, up to 30, e.g. `F2-F5` or
   `nits`. An implementer takes exactly one of --sub-issue or --fix.
@@ -125,7 +128,9 @@ TITLE_MAX = 60  # create_agent.title maxLength
 SHA_RE = re.compile(r"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")
 AGENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 NUMBER_RE = re.compile(r"^#?([0-9]+)$")  # ASCII only: str.isdigit and \d accept "²" and "١"
-LANDED_RE = re.compile(r"^#?([0-9]+):#?([0-9]+):([A-Za-z0-9][A-Za-z0-9-]*)$")
+# <PR>[:<issue>[:<lead agentId>]], or commit:<sha> (sync.py prints 12 characters).
+LANDED_RE = re.compile(r"^#?([0-9]+)(?::#?([0-9]+)(?::([A-Za-z0-9][A-Za-z0-9-]*))?)?$")
+LANDED_COMMIT_RE = re.compile(r"^commit:([0-9a-fA-F]{7,64})$")
 FIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,29}$")
 
 # Per role: (required, optional) argument names. Anything else given is refused.
@@ -346,6 +351,18 @@ def agent_id(name, value):
     return value
 
 
+def landed_entry(item):
+    """One --landed entry, rendered for the merge reviewer."""
+    item = item.strip()
+    if m := LANDED_COMMIT_RE.match(item):
+        return f"commit {code(m[1].lower())} (no PR)"
+    m = LANDED_RE.match(item)
+    if not m:
+        raise Refuse(f"--landed takes <PR>[:<issue>[:<lead agentId>]] or commit:<sha>: {item!r}")
+    about = ([f"issue #{m[2]}"] if m[2] else []) + ([f"lead {code(m[3])}"] if m[3] else [])
+    return f"PR #{m[1]}" + (f" ({', '.join(about)})" if about else "")
+
+
 def wave_branch(value):
     value = one_line("wave_branch", value)
     if value.startswith(("origin/", "refs/")) or " " in value:
@@ -534,12 +551,7 @@ def render_spawn(args):
         title = f"merger {w}"
     elif role == "merge-reviewer":
         path, review_dir = review_file(setup, setup_dir, f"{args.issue}-merge-r{args.round}.md")
-        landed = []
-        for item in args.landed:
-            m = LANDED_RE.match(item.strip())
-            if not m:
-                raise Refuse(f"--landed takes <PR>:<issue>:<lead agentId>: {item!r}")
-            landed.append(f"PR #{m[1]} (issue #{m[2]}, lead {code(m[3])})")
+        landed = [landed_entry(item) for item in args.landed]
         conflicts = [code(one_line("conflicts", c)) for c in args.conflicts.split(",") if c.strip()]
         if not conflicts:
             raise Refuse("--conflicts names no files")
