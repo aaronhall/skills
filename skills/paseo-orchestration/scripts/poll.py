@@ -96,9 +96,11 @@ Usage:
                    the setup file's "poll" object (interval, stallAfter,
                    noticeGrace, maxLifetime, usageThreshold, usageLookahead,
                    usageSources); flags win. usageSources defaults to the
-                   sources the package's providers bill to ("claude/..." ->
-                   "claude", "pi/<route>/<model>" -> "<route>"), else
-                   ["claude"].
+                   sources that every model in <skillDir>/models/models.json
+                   not marked `available: false` bills to ("claude/..." ->
+                   "claude", "pi/<route>/<model>" -> "<route>"): helpers run
+                   on whatever model their spawner picks. skillDir is the
+                   setup file's, else this script's skill.
   --foreground     (start) runs the watcher in this process.
 
 Files, under <setup file's directory>/poll/, one set per state file
@@ -118,7 +120,8 @@ SIGTERM and waits for the lock to free.
 
 Exit codes: 0 started / already running / stopped / not running / status
 shown / once: nothing to report | 2 bad input (unreadable setup or state,
-no orchestrator, not the owner, orchestrator archived or not found, Paseo
+models.json unreadable or malformed when usage sources default to it, no
+orchestrator, not the owner, orchestrator archived or not found, Paseo
 unreachable at start) | 3 once: a message was printed | 4 once: the watcher
 would stop (reason printed) | 5 stop: the watcher didn't exit in time |
 8 couldn't start the watcher.
@@ -145,6 +148,7 @@ NOT_IN_FLIGHT = {"parked", "handed-off", "merged", "done", "closed", "abandoned"
 RUNNING = {"running", "initializing"}
 PARENT_LABEL = "paseo.parent-agent-id"
 CI_WAIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ci-wait.py")
+SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # when the setup has no skillDir
 LIFETIME_NOTE_TRIES = 3  # passes the max-lifetime note is retried before the watcher stops anyway
 STOPPED = {"idle", "closed"}
 USAGE_HISTORY = 1800     # seconds of readings kept per usage window
@@ -885,17 +889,21 @@ def resolve_config(a, setup):
         if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
             raise Refuse(f"{key.replace('_', '-')} must be a positive number, got {value!r}")
         cfg[key] = value
-    sources = a.usage_source or section.get("usageSources")
-    if not sources:
-        roles = ((setup.get("package") or {}).get("roles") or {}).values()
-        stages = (setup.get("package") or {}).get("stages") or []
-        providers = [r.get("provider") for r in roles if isinstance(r, dict)]
-        providers += [(s.get("reviewer") or {}).get("provider") for s in stages if isinstance(s, dict)]
-        sources = sorted({usage_source(p) for p in providers if isinstance(p, str) and p}) or ["claude"]
+    sources = a.usage_source or section.get("usageSources") or model_sources(setup)
     if not isinstance(sources, list) or not all(isinstance(s, str) for s in sources):
         raise Refuse(f"usageSources must be a list of sourceIds, got {sources!r}")
     cfg["usage_sources"] = sources
     return cfg
+
+
+def model_sources(setup):
+    """The usage sources of every model in models.json not marked `available: false`."""
+    path = os.path.join(setup.get("skillDir") or SKILL_DIR, "models", "models.json")
+    try:
+        models = read_json(path)["models"].values()
+        return sorted({usage_source(m["provider"]) for m in models if m.get("available") is not False})
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
+        raise Refuse(f"can't read usage sources from models file {path}: {type(exc).__name__}: {exc}")
 
 
 def usage_source(provider):
@@ -1056,7 +1064,8 @@ def build_parser():
             p.add_argument("--orchestrator", help="agent to wake (default: $PASEO_AGENT_ID)")
             for key in DEFAULTS:
                 p.add_argument(f"--{key.replace('_', '-')}", type=float, metavar="N")
-            p.add_argument("--usage-source", action="append", metavar="ID", help="usage sourceId (repeatable)")
+            p.add_argument("--usage-source", action="append", metavar="ID",
+                           help="usage sourceId (repeatable; default: every available model's in models.json)")
 
     s = sub.add_parser("start", help="start the detached watcher")
     common(s, True)

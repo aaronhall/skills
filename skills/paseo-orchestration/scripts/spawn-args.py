@@ -20,17 +20,17 @@ workspace: `create_workspace` arguments (worktree, branch-off, based on
   `workspaceId` that `create_workspace` returns to `spawn --workspace`.
   (`create_agent` needs that ID, so one call can't render both.)
 
-spawn: `create_agent` arguments: title, labels, provider, settings
-  (`thinkingOptionId`; `modeId` only if the package entry has one),
-  `notifyOnFinish` (true only for a lead's helpers, the scout and the
-  implementer: no role listens for another role's turns, and roles report
-  with send.py), `workspaceId` where the role runs in a lane's or the
-  merger's workspace, and initialPrompt:
+spawn: `create_agent` arguments: title, labels (role, issue, round and
+  the like, plus `model` and `thinking` so `paseo ls` shows who ran on
+  what), provider, settings (`thinkingOptionId`; `modeId` only if the
+  model has one), `notifyOnFinish` (true only for the helpers, the scout
+  and the implementer, whose spawner reads their final response: no other
+  role listens for another's turns, and roles report with send.py),
+  `workspaceId` where the role runs in a lane's or the merger's workspace,
+  and initialPrompt:
     Read `<skillDir>/roles/common.md` and `<skillDir>/roles/<role>.md` and
     follow them. Issue #<N> in `<owner/name>`. Setup: `<setup path>`.
-  plus one `Key: value.` line per extra. Model values come from the role's
-  entry under `package.roles`, or for a reviewer from `--stage`'s
-  `reviewer` under `package.stages`. Role arguments, all required unless
+  plus one `Key: value.` line per extra. Role arguments, all required unless
   marked optional:
 
   role                 arguments              extras in the message
@@ -51,11 +51,24 @@ spawn: `create_agent` arguments: title, labels, provider, settings
                        --target --conflicts --landed (repeat)
                        [--gate-log (repeat)]  all of those, and review file
                                               (<review dir>/<N>-merge-r<n>.md)
-  scout                --issue --task-file    the lead's task text
+  scout                --issue --task-file --model --thinking
+                                              the spawner's task text
   implementer          --issue (--sub-issue | --fix) --task-file
-                                              sub-issue or fix name, the
+                       --model --thinking     sub-issue or fix name, the
                                                 lead's task text
   feedback-collector   (none)                 none
+
+  Models: a shorthand (or alias) from <skillDir>/models/models.json,
+  which maps it to the exact provider and mode and lists the thinking
+  levels it allows; one marked `available: false` is refused. Scouts and
+  implementers get the --model and --thinking their spawner picked (a
+  lead, or a scoper for scouts); no other role takes them. Every other
+  role's `model` and `thinking` come from the setup's package: the role's
+  entry under `package.roles`, or a reviewer's from `--stage`'s `reviewer`
+  under `package.stages`. With --issue N, `package.issues.<N>.roles.<role>`
+  wins over `package.roles.<role>`, and `package.issues.<N>.stages`, if
+  present, replaces `package.stages` (reviewer models and the lead's
+  disposition alike).
 
   --landed is `<PR>:<issue>:<lead agentId>`, one per landed PR.
   --fix names a fix-round task the lead briefs (review findings, a CI
@@ -69,7 +82,7 @@ spawn: `create_agent` arguments: title, labels, provider, settings
   A lead with --round > 1 needs exactly one of --review-file or --ci-failed.
   --stage for a lead is the stage whose review it responds to.
   Roles with no --workspace spawn in the caller's own workspace: the
-  orchestrator's (scoper, feedback collector), the lead's (scout,
+  orchestrator's (scoper, feedback collector), the spawner's (scout,
   implementer) or the merger's (merge reviewer).
   A lead spawn creates the issue's notes file, <setup dir>/notes/<N>.md, if
   it's missing (exclusive create: never truncates). A merger spawn creates
@@ -87,11 +100,14 @@ handoff: the one-line hand-off message for the merger, as plain text (not
 Output: one JSON object on stdout: {"create_workspace": {...}},
   {"create_agent": {...}} or {"send_agent_prompt": {...}}.
 
-Exit codes: 0 ok | 2 refused: bad or missing argument, or an argument the
-role doesn't take (nothing written) | 3 setup file unreadable or missing a
-field, role or stage this spawn needs, or a stage numbered with a
-non-integer (nothing written) | 4 notes file, merge-log or reviews directory couldn't be created
-or checked. Errors are one `spawn-args: ...` line on stderr.
+Exit codes: 0 ok | 2 refused: bad or missing argument, an argument the
+role doesn't take, or a --model/--thinking models.json doesn't allow
+(nothing written) | 3 setup file unreadable or missing a field, role or
+stage this spawn needs, a stage numbered with a non-integer, a package
+model or thinking models.json doesn't allow, or models.json unreadable or
+malformed (nothing written) | 4 notes file, merge-log or reviews directory
+couldn't be created or checked. Errors are one `spawn-args: ...` line on
+stderr.
 """
 import argparse
 import json
@@ -117,15 +133,16 @@ ROLES = {
     "merger": ({"issues", "wave_branch", "workspace"}, set()),
     "merge-reviewer": ({"issue", "round", "pr", "old_base", "old_head", "new_head",
                         "target", "conflicts", "landed"}, {"gate_log"}),
-    "scout": ({"issue", "task_file"}, set()),
-    "implementer": ({"issue", "task_file"}, {"sub_issue", "fix"}),
+    "scout": ({"issue", "task_file", "model", "thinking"}, set()),
+    "implementer": ({"issue", "task_file", "model", "thinking"}, {"sub_issue", "fix"}),
     "feedback-collector": (set(), set()),
 }
 SPAWN_ARGS = sorted({a for req, opt in ROLES.values() for a in req | opt})
 
 
-# A lead's helpers: they talk only to the lead, which reads their final
-# response through a finish notice. Every other role reports with send.py.
+# The helpers: they talk only to their spawner (a lead, or a scoper for a
+# scout), which picks their model and reads their final response through a
+# finish notice. Every other role reports with send.py.
 HELPER_ROLES = ("scout", "implementer")
 
 
@@ -175,54 +192,133 @@ def field(setup, dotted):
     return cur
 
 
-def find_stage(setup, stage):
-    """The package's stage entry numbered `stage`. Every entry's `stage` must be an int."""
-    stages = field(setup, "package.stages")
+def issue_override(setup, issue):
+    """`package.issues.<issue>`, Aaron's per-issue choices, or {} if there are none."""
+    package = setup.get("package")
+    issues = package.get("issues", {}) if isinstance(package, dict) else {}
+    if not isinstance(issues, dict):
+        raise SetupError("setup file's `package.issues` isn't an object")
+    over = issues.get(str(issue), {}) if issue is not None else {}
+    if not isinstance(over, dict):
+        raise SetupError(f"setup file's `package.issues.{issue}` isn't an object")
+    return over
+
+
+def find_stage(setup, stage, issue):
+    """(entry, its dotted name) of stage `stage`: from the issue's own `stages` if
+    it has them, else the package's. Every entry's `stage` must be an int."""
+    over = issue_override(setup, issue)
+    if "stages" in over:
+        stages, where = over["stages"], f"package.issues.{issue}.stages"
+    else:
+        stages, where = field(setup, "package.stages"), "package.stages"
     if not isinstance(stages, list):
-        raise SetupError("setup file's `package.stages` isn't a list")
+        raise SetupError(f"setup file's `{where}` isn't a list")
     found = None
     for s in stages:
         num = s.get("stage") if isinstance(s, dict) else None
         if type(num) is not int:  # not isinstance: a JSON true is a bool, and bool is an int
-            raise SetupError(f"setup file's `package.stages` has an entry whose `stage` isn't an integer: {num!r}")
+            raise SetupError(f"setup file's `{where}` has an entry whose `stage` isn't an integer: {num!r}")
         if num == stage:
             found = s
     if found is None:
-        raise SetupError(f"stage {stage} isn't in the package")
-    return found
+        raise SetupError(f"stage {stage} isn't in `{where}`")
+    return found, f"{where}[stage {stage}]"
 
 
-def model_entry(setup, role, stage):
-    """The package's spawn values for a role (a reviewer's come from its stage)."""
+def package_choice(setup, role, issue, stage):
+    """(model, thinking, dotted name) the package picks for a role: the issue's
+    own entry if it has one, else the run's. A reviewer's comes from its stage."""
     if role == "reviewer":
-        entry = find_stage(setup, stage).get("reviewer")
-        where = f"package.stages[stage {stage}].reviewer"
+        s, where = find_stage(setup, stage, issue)
+        entry, where = s.get("reviewer"), where + ".reviewer"
     else:
-        roles = field(setup, "package.roles")
-        if not isinstance(roles, dict) or role not in roles:
-            raise SetupError(f"role {role} isn't in the package")
-        entry = roles[role]
-        where = f"package.roles.{role}"
+        over = issue_override(setup, issue).get("roles", {})
+        if not isinstance(over, dict):
+            raise SetupError(f"setup file's `package.issues.{issue}.roles` isn't an object")
+        if role in over:
+            entry, where = over[role], f"package.issues.{issue}.roles.{role}"
+        else:
+            roles = field(setup, "package.roles")
+            if not isinstance(roles, dict) or role not in roles:
+                raise SetupError(f"role {role} isn't in the package")
+            entry, where = roles[role], f"package.roles.{role}"
     if not isinstance(entry, dict):
         raise SetupError(f"setup file's `{where}` isn't an object")
-    for key in ("provider", "thinkingOptionId"):
+    for key in ("model", "thinking"):
         if not entry.get(key):
             raise SetupError(f"setup file's `{where}` has no `{key}`")
-    settings = {"thinkingOptionId": entry["thinkingOptionId"]}
-    if entry.get("modeId"):
-        settings["modeId"] = entry["modeId"]
-    return entry["provider"], settings
+        if not isinstance(entry[key], str):
+            raise SetupError(f"setup file's `{where}.{key}` isn't a string: {entry[key]!r}")
+    return entry["model"], entry["thinking"], where
 
 
-def stage_disposition(setup, stage):
-    s = find_stage(setup, stage)
+def stage_disposition(setup, stage, issue):
+    s, where = find_stage(setup, stage, issue)
     if not s.get("disposition"):
-        raise SetupError(f"setup file's stage {stage} has no `disposition`")
+        raise SetupError(f"setup file's `{where}` has no `disposition`")
     return s["disposition"]
 
 
 def skill_dir(setup):
     return setup.get("skillDir") or SCRIPT_SKILL_DIR
+
+
+# ----------------------------------------------------------------- models
+
+def load_models(setup):
+    """(models, aliases) from <skillDir>/models/models.json. Unreadable or malformed: SetupError."""
+    path = os.path.join(skill_dir(setup), "models", "models.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        raise SetupError(f"can't read models file {path}: {e}")
+    models = data.get("models") if isinstance(data, dict) else None
+    aliases = data.get("aliases", {}) if isinstance(data, dict) else None
+    if not isinstance(models, dict) or not models or not isinstance(aliases, dict):
+        raise SetupError(f"models file {path} needs a non-empty `models` object (and `aliases`, if any, an object)")
+    return models, aliases
+
+
+def resolve_model(models, name, thinking, err, src=""):
+    """(canonical shorthand, provider, settings) for a model and thinking level.
+
+    A bad choice raises `err` (Refuse for --model and --thinking, SetupError
+    for the setup file's), its message prefixed with `src`. A malformed
+    models.json entry is a SetupError either way.
+    """
+    known, aliases = models
+    canon = aliases.get(name, name)
+    if canon not in known:
+        if name in aliases:
+            raise SetupError(f"models file's alias {name} points at unknown model {canon!r}")
+        names = ", ".join(sorted(known)) + "".join(f", {a} (= {aliases[a]})" for a in sorted(aliases))
+        raise err(f"{src}unknown model {name!r}; known: {names}")
+    m = known[canon]
+    if not isinstance(m, dict) or not isinstance(m.get("provider"), str) or not m["provider"] \
+            or not isinstance(m.get("thinking"), list):
+        raise SetupError(f"models file's `{canon}` needs a `provider` string and a `thinking` list")
+    if m.get("available") is False:
+        raise err(f"{src}model {canon} isn't available: {m.get('note') or 'no reason given'}")
+    if thinking not in m["thinking"]:
+        raise err(f"{src}{canon} doesn't take thinking {thinking!r}; allowed: {', '.join(m['thinking'])}")
+    settings = {"thinkingOptionId": thinking}
+    if m.get("modeId"):
+        settings["modeId"] = m["modeId"]
+    return canon, m["provider"], settings
+
+
+def spawn_model(setup, args):
+    """(shorthand, provider, settings) for this spawn. A helper's spawner
+    picks its model with --model/--thinking; every other role's comes from the package."""
+    models = load_models(setup)
+    if args.role in HELPER_ROLES:
+        model, thinking, err, src = args.model, args.thinking, Refuse, ""
+    else:
+        model, thinking, where = package_choice(setup, args.role, args.issue, args.stage)
+        err, src = SetupError, f"setup file's `{where}`: "
+    return resolve_model(models, model, thinking, err, src)
 
 
 # ------------------------------------------------------------- validation
@@ -386,7 +482,7 @@ def render_spawn(args):
     setup_path = os.path.abspath(args.setup)
     setup_dir = os.path.dirname(setup_path)
     skill = skill_dir(setup)
-    provider, settings = model_entry(setup, role, args.stage)
+    model, provider, settings = spawn_model(setup, args)
 
     lines = [f"Read {code(skill + '/roles/common.md')} and {code(skill + '/roles/' + role + '.md')} "
              "and follow them."]
@@ -415,7 +511,7 @@ def render_spawn(args):
         extras.append(f"Notes file: {code(notes)}.")
         if args.review_file is not None:
             extras.append(review_line(one_line("review_file", args.review_file)))
-            extras.append(f"Disposition: {stage_disposition(setup, args.stage)}.")
+            extras.append(f"Disposition: {stage_disposition(setup, args.stage, args.issue)}.")
         if args.ci_failed is not None:
             extras.append(f"CI failed on head SHA: {code(sha('ci_failed', args.ci_failed))}.")
     elif role == "reviewer":
@@ -463,6 +559,7 @@ def render_spawn(args):
     elif role == "feedback-collector":
         title = "feedback-collector"
 
+    labels.update(model=model, thinking=settings["thinkingOptionId"])
     agent = {"title": title[:TITLE_MAX], "provider": provider, "settings": settings,
              "labels": labels, "notifyOnFinish": notify}
     if args.workspace is not None:
@@ -523,7 +620,8 @@ def build_parser():
     for name in ("issue", "round", "stage", "pr", "sub_issue"):
         sp.add_argument(flag(name), type=positive)
     for name in ("wave_branch", "workspace", "review_file", "ci_failed", "issues",
-                 "old_base", "old_head", "new_head", "target", "conflicts", "task_file", "fix"):
+                 "old_base", "old_head", "new_head", "target", "conflicts", "task_file", "fix",
+                 "model", "thinking"):
         sp.add_argument(flag(name))
     for name in ("landed", "gate_log"):
         sp.add_argument(flag(name), action="append", default=[])
