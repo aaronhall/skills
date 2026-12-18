@@ -19,9 +19,10 @@ import spawn_args as sa
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "spawn_args.py")
 
-SHA_A, SHA_B, SHA_C, SHA_D = "a" * 40, "b" * 40, "c" * 12, "d" * 7
+SHA_A, SHA_B, SHA_C, SHA_D = "a" * 40, "b" * 40, "c" * 64, "d" * 40
 LEAD_ID = "0f1e2d3c-1111-2222-3333-444455556666"
 MERGER_ID = "9a8b7c6d-1111-2222-3333-444455556666"
+WAVE = "wave/2026-12-16-1"
 
 # Property names of the live Paseo MCP tool schemas (2026-12-16). The
 # orchestrator pastes our output straight into these tools.
@@ -158,9 +159,9 @@ class Base(unittest.TestCase):
 # ------------------------------------------------------------------ roles
 
 class Scoper(Base):
-    def test_message_is_role_files_issue_and_setup_only(self):
-        a = self.spawn("scoper", "--issue", "12")
-        self.assertEqual(a["initialPrompt"], self.head("scoper", 12))
+    def test_message_is_role_files_issue_setup_and_wave_branch(self):
+        a = self.spawn("scoper", "--issue", "12", "--wave-branch", WAVE)
+        self.assertEqual(a["initialPrompt"], self.head("scoper", 12) + f"\nWave branch: `{WAVE}`.")
         self.assertEqual(a["title"], "12 scoper")
         self.assertEqual(a["labels"], {"role": "scoper", "issue": "12", "model": "opus", "thinking": "xhigh"})
         self.assertEqual(a["provider"], "claude/claude-opus-5-5")
@@ -168,17 +169,26 @@ class Scoper(Base):
         self.assertIs(a["notifyOnFinish"], False)
 
     def test_runs_in_the_callers_workspace(self):
-        self.assertNotIn("workspaceId", self.spawn("scoper", "--issue", "12"))
+        self.assertNotIn("workspaceId", self.spawn("scoper", "--issue", "12", "--wave-branch", WAVE))
 
     def test_refuses_a_workspace(self):
-        self.refuse_spawn(2, "scoper doesn't take --workspace", "scoper", "--issue", "12", "--workspace", "w")
+        self.refuse_spawn(2, "scoper doesn't take --workspace",
+                          "scoper", "--issue", "12", "--wave-branch", WAVE, "--workspace", "w")
 
     def test_needs_an_issue(self):
         self.refuse_spawn(2, "scoper needs --issue", "scoper")
 
+    def test_needs_the_wave_branch(self):
+        # Lanes merge into the wave branch, not the base: the scoper reads what landed there.
+        self.refuse_spawn(2, "scoper needs --wave-branch", "scoper", "--issue", "12")
+
+    def test_wave_branch_with_origin_prefix_is_refused(self):
+        self.refuse_spawn(2, "--wave-branch takes the bare branch name", "scoper",
+                          "--issue", "12", "--wave-branch", "origin/" + WAVE)
+
     def test_setup_path_in_message_is_absolute(self):
         rel = os.path.relpath(self.setup_path)
-        a = self.ok("spawn", "--setup", rel, "--role", "scoper", "--issue", "3")["create_agent"]
+        a = self.ok("spawn", "--setup", rel, "--role", "scoper", "--issue", "3", "--wave-branch", WAVE)["create_agent"]
         self.assertIn(f"Setup: `{os.path.abspath(rel)}`.", a["initialPrompt"])
 
 
@@ -304,7 +314,10 @@ class LeadFixRound(Base):
                           *self.fix("--review-file", "f.md", "--stage", "1"))
 
     def test_bad_ci_sha_is_refused(self):
-        self.refuse_spawn(2, "--ci-failed isn't a commit SHA", "lead", *self.fix("--ci-failed", "HEAD"))
+        self.refuse_spawn(2, "--ci-failed isn't a full commit SHA", "lead", *self.fix("--ci-failed", "HEAD"))
+
+    def test_short_ci_sha_is_refused(self):
+        self.refuse_spawn(2, "--ci-failed isn't a full commit SHA", "lead", *self.fix("--ci-failed", SHA_A[:7]))
 
     def test_multiline_review_file_is_refused(self):
         self.refuse_spawn(2, "--review-file must be one non-empty line", "lead",
@@ -434,7 +447,7 @@ class ReviewFiles(Base):
                           "--issue", "12", "--round", "3", "--stage", "1", "--workspace", "w")
 
     def test_refusal_creates_no_reviews_directory(self):
-        self.refuse_spawn(2, "--old-base isn't a commit SHA", "merge-reviewer",
+        self.refuse_spawn(2, "--old-base isn't a full commit SHA", "merge-reviewer",
                           *[("nope" if a == SHA_A else a) for a in MergeReviewer.ARGS])
         self.assertFalse(os.path.exists(self.reviews()))
 
@@ -555,9 +568,26 @@ class MergeReviewer(Base):
         args = self.ARGS[:-4]
         self.refuse_spawn(2, "merge-reviewer needs --landed", "merge-reviewer", *args)
 
+    def landed_line(self, *entries):
+        args = list(self.ARGS[:-4])
+        for e in entries:
+            args += ["--landed", e]
+        lines = self.spawn("merge-reviewer", *args)["initialPrompt"].split("\n")
+        return next(ln for ln in lines if ln.startswith("Landed: "))
+
+    def test_landed_entries_can_be_partial(self):
+        # sync.py's landed.prs can name a PR with no issue (or none of the wave's
+        # leads), and a commit with no PR at all.
+        self.assertEqual(
+            self.landed_line(f"38:10:{LEAD_ID}", "41:12", "#42", "commit:ABCDEF012345"),
+            f"Landed: PR #38 (issue #10, lead `{LEAD_ID}`); PR #41 (issue #12); PR #42; "
+            "commit `abcdef012345` (no PR).")
+
     def test_malformed_landed_entry_is_refused(self):
-        self.refuse_spawn(2, "--landed takes <PR>:<issue>:<lead agentId>", "merge-reviewer",
-                          *self.ARGS, "--landed", "38")
+        for bad in ("38:", "38::" + LEAD_ID, f"38:{LEAD_ID}", "commit:", "commit:xyz1234", "commit:abc",
+                    "abcdef0", f"38:10:{LEAD_ID}:x"):
+            self.refuse_spawn(2, "--landed takes <PR>[:<issue>[:<lead agentId>]] or commit:<sha>",
+                              "merge-reviewer", *self.ARGS, "--landed", bad)
 
     def test_landed_entry_with_non_ascii_digits_is_refused(self):
         self.refuse_spawn(2, "--landed takes", "merge-reviewer", *self.ARGS, "--landed", f"3\u00b2:10:{LEAD_ID}")
@@ -565,7 +595,12 @@ class MergeReviewer(Base):
     def test_bad_sha_is_refused(self):
         args = list(self.ARGS)
         args[args.index("--target") + 1] = "main"
-        self.refuse_spawn(2, "--target isn't a commit SHA", "merge-reviewer", *args)
+        self.refuse_spawn(2, "--target isn't a full commit SHA", "merge-reviewer", *args)
+
+    def test_short_sha_is_refused(self):
+        args = list(self.ARGS)
+        args[args.index("--new-head") + 1] = SHA_C[:7]
+        self.refuse_spawn(2, "--new-head isn't a full commit SHA", "merge-reviewer", *args)
 
     def test_empty_conflict_list_is_refused(self):
         args = list(self.ARGS)
@@ -683,7 +718,7 @@ class Models(Base):
         self.assertEqual((a["labels"]["model"], a["labels"]["thinking"]), ("opus", "high"))
 
     def test_issue_without_its_own_entry_for_a_role_uses_the_runs(self):
-        a = self.spawn("scoper", "--issue", "50")
+        a = self.spawn("scoper", "--issue", "50", "--wave-branch", WAVE)
         self.assertEqual((a["labels"]["model"], a["labels"]["thinking"]), ("opus", "xhigh"))
         self.assertEqual(self.spawn("merge-reviewer", *MergeReviewer.ARGS)["labels"]["model"], "opus")
 
@@ -722,7 +757,7 @@ class Models(Base):
                           "--issue", "50", "--round", "1", "--wave-branch", "wave/w", "--workspace", "w")
 
     def test_malformed_issue_overrides_are_setup_errors(self):
-        scoper, reviewer = ("scoper", "--issue", "50"), ("reviewer", "--issue", "50", *self.REV)
+        scoper, reviewer = ("scoper", "--issue", "50", "--wave-branch", WAVE), ("reviewer", "--issue", "50", *self.REV)
         for edit, needle, spawn in (
                 (lambda d: d["package"].__setitem__("issues", []), "`package.issues` isn't an object", scoper),
                 (lambda d: d["package"]["issues"].__setitem__("50", "opus"), "`package.issues.50` isn't an object",
@@ -757,7 +792,8 @@ class Models(Base):
                                 *self.scout("--model", "gpt", "--thinking", "max"))
         self.assertTrue(err.startswith("spawn_args: unknown model"), err)
         self.edited(lambda d: d["package"]["roles"]["scoper"].__setitem__("model", "gpt"))
-        self.refuse_spawn(3, "setup file's `package.roles.scoper`: unknown model 'gpt'", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "setup file's `package.roles.scoper`: unknown model 'gpt'",
+                          "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_unavailable_model(self):
         self.refuse_spawn(2, "model ember isn't available: not connected to pi yet",
@@ -787,7 +823,8 @@ class Models(Base):
                           "--task-file", self.task(), "--model", "deepseek")
 
     def test_other_roles_refuse_a_model_or_thinking(self):
-        self.refuse_spawn(2, "scoper doesn't take --model", "scoper", "--issue", "12", "--model", "opus")
+        self.refuse_spawn(2, "scoper doesn't take --model",
+                          "scoper", "--issue", "12", "--wave-branch", WAVE, "--model", "opus")
         self.refuse_spawn(2, "lead doesn't take --thinking", "lead", *self.LEAD1, "--thinking", "max")
         self.refuse_spawn(2, "feedback-collector doesn't take --model", "feedback-collector", *DEEPSEEK)
 
@@ -795,7 +832,8 @@ class Models(Base):
 
     def test_missing_models_file(self):
         os.remove(self.models_path)
-        self.refuse_spawn(3, f"can't read models file {self.models_path}", "scoper", "--issue", "1")
+        self.refuse_spawn(3, f"can't read models file {self.models_path}",
+                          "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_models_file_not_json(self):
         self.write_models("{nope")
@@ -844,38 +882,38 @@ class Models(Base):
 class Setup(Base):
     def test_missing_setup_file(self):
         self.refused(3, "can't read setup file", "spawn", "--setup", os.path.join(self.tmp, "no.json"),
-                     "--role", "scoper", "--issue", "1")
+                     "--role", "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_setup_not_json(self):
         self.write_setup("{nope")
-        self.refuse_spawn(3, "can't read setup file", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "can't read setup file", "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_setup_not_an_object(self):
         self.write_setup("[]")
-        self.refuse_spawn(3, "isn't a JSON object", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "isn't a JSON object", "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_no_package_roles(self):
         self.edited(lambda d: d["package"].pop("roles"))
-        self.refuse_spawn(3, "no `package.roles`", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "no `package.roles`", "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_package_not_an_object(self):
         self.edited(lambda d: d.__setitem__("package", "A"))
-        self.refuse_spawn(3, "no `package.roles`", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "no `package.roles`", "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_role_missing_from_package_is_a_package_error(self):
         self.edited(lambda d: d["package"]["roles"].pop("scoper"))
-        self.refuse_spawn(3, "role scoper isn't in the package", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "role scoper isn't in the package", "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_package_roles_as_a_list_is_a_package_error(self):
         self.edited(lambda d: d["package"].__setitem__("roles", ["scoper"]))
-        self.refuse_spawn(3, "role scoper isn't in the package", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "role scoper isn't in the package", "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_extra_package_keys_are_dropped(self):
         def add(d):
             d["package"]["roles"]["scoper"].update(provider="x/y", modeId="plan", features={"fast_mode": True})
             d["package"]["stages"][1]["reviewer"].update(provider="x/y", features={"x": 1})
         self.edited(add)
-        a = self.spawn("scoper", "--issue", "1")
+        a = self.spawn("scoper", "--issue", "1", "--wave-branch", WAVE)
         r = self.spawn("reviewer", "--issue", "1", "--round", "2", "--stage", "2", "--workspace", "w")
         for agent in (a, r):
             self.assertEqual(agent["settings"], {"thinkingOptionId": "xhigh", "modeId": "auto"})
@@ -884,28 +922,30 @@ class Setup(Base):
 
     def test_role_entry_without_model(self):
         self.edited(lambda d: d["package"]["roles"]["scoper"].pop("model"))
-        self.refuse_spawn(3, "`package.roles.scoper` has no `model`", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "`package.roles.scoper` has no `model`", "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_role_entry_with_a_non_string_model(self):
         self.edited(lambda d: d["package"]["roles"]["scoper"].__setitem__("model", ["opus"]))
-        self.refuse_spawn(3, "`package.roles.scoper.model` isn't a string: ['opus']", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "`package.roles.scoper.model` isn't a string: ['opus']",
+                          "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_role_entry_not_an_object(self):
         self.edited(lambda d: d["package"]["roles"].__setitem__("scoper", "opus"))
-        self.refuse_spawn(3, "`package.roles.scoper` isn't an object", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "`package.roles.scoper` isn't an object", "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_mode_only_when_the_model_has_one(self):
         self.edited(lambda d: d["package"]["roles"].__setitem__("scoper", {"model": "deepseek", "thinking": "high"}))
-        self.assertEqual(self.spawn("scoper", "--issue", "1")["settings"], {"thinkingOptionId": "high"})
+        a = self.spawn("scoper", "--issue", "1", "--wave-branch", WAVE)
+        self.assertEqual(a["settings"], {"thinkingOptionId": "high"})
 
     def test_no_repo_name(self):
         self.edited(lambda d: d["repo"].pop("name"))
-        self.refuse_spawn(3, "no `repo.name`", "scoper", "--issue", "1")
+        self.refuse_spawn(3, "no `repo.name`", "scoper", "--issue", "1", "--wave-branch", WAVE)
 
     def test_skill_dir_falls_back_to_this_scripts_skill(self):
         self.edited(lambda d: d.pop("skillDir"))
         with mock.patch.object(sa, "SCRIPT_SKILL_DIR", self.skill):  # where its models.json is the fixture
-            a = self.spawn("scoper", "--issue", "1")
+            a = self.spawn("scoper", "--issue", "1", "--wave-branch", WAVE)
         self.assertTrue(a["initialPrompt"].startswith(f"Read `{self.skill}/roles/common.md`"))
 
     def test_long_title_is_cut_to_paseos_limit(self):
@@ -996,8 +1036,18 @@ class Handoff(Base):
         self.refused(2, "needs a lane", "handoff")
 
     def test_bad_head_sha_is_refused(self):
-        self.refused(2, "--head isn't a commit SHA", "handoff",
+        self.refused(2, "--head isn't a full commit SHA", "handoff",
                      "--issue", "12", "--pr", "40", "--head", "main", "--lead", LEAD_ID)
+
+    def test_short_head_sha_is_refused(self):
+        # ci_wait.py --sha takes only full SHAs, and a no-op sync hands this one on.
+        for short in ("a" * 7, "a" * 12, "a" * 39, "a" * 41):
+            self.refused(2, "--head isn't a full commit SHA", "handoff",
+                         "--issue", "12", "--pr", "40", "--head", short, "--lead", LEAD_ID)
+
+    def test_uppercase_head_sha_is_lowered(self):
+        self.assertIn(f"head `{SHA_A}`", self.ho("--issue", "12", "--pr", "40", "--head", SHA_A.upper(),
+                                                 "--lead", LEAD_ID))
 
     def test_bad_lead_id_is_refused(self):
         self.refused(2, "--lead isn't an agent ID", "handoff", *self.LANE[:6], "--lead", "role=lead")
@@ -1022,7 +1072,7 @@ class MatchesPaseoSchemas(Base):
                                          "workspaceId", "initialPrompt"})
         self.assertLessEqual(set(out["create_agent"]["settings"]), SETTINGS_KEYS)
         self.assertTrue(all(isinstance(v, str) for v in out["create_agent"]["labels"].values()))
-        scoper = self.ok("spawn", "--setup", self.setup_path, "--role", "scoper", "--issue", "1")
+        scoper = self.ok("spawn", "--setup", self.setup_path, "--role", "scoper", "--issue", "1", "--wave-branch", WAVE)
         self.check(scoper, "create_agent", {"title", "provider", "settings", "labels", "notifyOnFinish",
                                             "initialPrompt"})
 
@@ -1041,7 +1091,8 @@ class Cli(Base):
         self.assertEqual(out, "")
 
     def test_non_positive_issue_is_refused(self):
-        code, _, err = self.run_main("spawn", "--setup", self.setup_path, "--role", "scoper", "--issue", "0")
+        code, _, err = self.run_main("spawn", "--setup", self.setup_path, "--role",
+                                     "scoper", "--issue", "0", "--wave-branch", WAVE)
         self.assertEqual(code, 2)
         self.assertIn("must be 1 or more", err)
 
@@ -1052,15 +1103,17 @@ class Cli(Base):
         self.assertIn("not a number", err)
 
     def test_non_ascii_digit_issue_is_refused(self):
-        code, _, err = self.run_main("spawn", "--setup", self.setup_path, "--role", "scoper", "--issue", "\u0661\u0662")
+        code, _, err = self.run_main("spawn", "--setup", self.setup_path, "--role",
+                                     "scoper", "--issue", "\u0661\u0662", "--wave-branch", WAVE)
         self.assertEqual(code, 2)
         self.assertIn("not a number", err)
 
     def test_hash_prefixed_issue_is_accepted(self):
-        self.assertEqual(self.spawn("scoper", "--issue", "#7")["labels"]["issue"], "7")
+        self.assertEqual(self.spawn("scoper", "--issue", "#7", "--wave-branch", WAVE)["labels"]["issue"], "7")
 
     def test_runs_as_an_executable(self):
-        proc = subprocess.run([SCRIPT, "spawn", "--setup", self.setup_path, "--role", "scoper", "--issue", "5"],
+        proc = subprocess.run([SCRIPT, "spawn", "--setup", self.setup_path, "--role",
+                               "scoper", "--issue", "5", "--wave-branch", WAVE],
                               capture_output=True, text=True, timeout=30)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(json.loads(proc.stdout)["create_agent"]["title"], "5 scoper")

@@ -16,8 +16,11 @@ approval step: Aaron reads your output, but launch doesn't wait for him.
 
 - The issue number (your spawn message).
 - The code at the current base. You run in the orchestrator's checkout,
-  just before the issue's lead launches, so earlier merges are already in.
-  Read only: write nothing there.
+  just before the issue's lead launches. Read only: write nothing there.
+- The wave branch (your spawn message). This wave's lanes merge into it,
+  not into the base, and the lead builds on it: `git diff
+  origin/<base>...origin/<wave branch>` is what has landed so far. Scope
+  against the base plus that.
 - The setup file: the package (which roles exist), and the fast and slow
   gate commands (`gates`).
 - Model notes: `models/index.md` in the skill directory, then the files

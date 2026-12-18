@@ -68,19 +68,36 @@ way it learns anything from you.
      survive.
    - After a conflict you resolved by hand: run both gates on the
      combined code through `run_tests.py`, ending your turn while they run
-     (`common.md`), and tear down.
-     Then spawn a merge reviewer in your workspace with `spawn_args.py
-     spawn --role merge-reviewer` (the report's SHAs, the conflicted
-     files, `--landed` per landed PR, and `--gate-log` per gate log), and
-     end your turn. It sends you its verdict as a `HANDOFF`; go on only
-     on PASS. A sync that exited 0 relies on CI.
+     (`common.md`), and tear down. Then spawn a merge reviewer in your
+     workspace and end your turn:
+
+     ```
+     scripts/spawn_args.py spawn --setup <setup file> --role merge-reviewer \
+       --issue <N> --round <n> --pr <PR> --old-base <old_base> \
+       --old-head <old_head> --target <target> --new-head $(git rev-parse HEAD) \
+       --conflicts <file,...> --landed <entry> ... [--gate-log <log> ...]
+     ```
+
+     The other SHAs come from the sync report. One `--landed` per entry in
+     `landed.prs`: `<PR>:<issue>:<lead ID>` for a lane's PR (from its
+     hand-off), `<PR>:<issue>` or `<PR>` for any other PR, and
+     `commit:<sha>` per commit of an entry whose `pr` is null. `--round`
+     counts the issue's merge reviews across the wave, from 1, so no review
+     file is overwritten.
+   - The merge reviewer sends its verdict as a `HANDOFF`; go on only on
+     PASS. On FAIL, redo the resolution from its review file, rerun the
+     gates and spawn a new merge reviewer, next round. A hand-off gets two
+     merge reviews, outside the lane's round cap: if the second fails too,
+     send `NEEDS_HUMAN` with the PR and both review files, and hold the
+     PR. A sync that exited 0 relies on CI.
    - Push with the report's `push_command`
      (`--force-with-lease=<branch>:<old head>`). A lease failure means
      someone else pushed: escalate.
    - Run `scripts/ci_wait.py start --setup <setup file> --pr <PR> --sha
-     <head SHA>` and end your turn. It wakes you with one `ci_wait:` line
-     when CI on that exact SHA ends: `green`, `red: <checks>`, `no CI`,
-     `timeout` or `error`. Never trust "latest run green".
+     $(git rev-parse HEAD)` and end your turn. It wakes you with one
+     `ci_wait:` line when CI on that exact SHA ends: `green`, `red:
+     <checks>`, `no CI`, `timeout` or `error`. Never trust "latest run
+     green".
    - If the line says the PR head moved, the result is stale: fetch and
      start over from the sync.
    - Red: send the orchestrator a `REPORT`, `CI failed: #<N> <head SHA>`,

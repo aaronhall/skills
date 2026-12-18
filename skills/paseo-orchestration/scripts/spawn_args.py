@@ -18,6 +18,7 @@ workspace: `create_workspace` arguments (worktree, branch-off, based on
   Without it, it's the wave merger's: branch `merger/<wave without wave/>`.
   Call it before the lane's first lead and before the merger, then pass the
   `workspaceId` that `create_workspace` returns to `spawn --workspace`.
+  `git fetch origin` first: the base is the local remote-tracking ref.
   (`create_agent` needs that ID, so one call can't render both.)
 
 spawn: `create_agent` arguments: title, labels (role, issue, round and
@@ -34,7 +35,7 @@ spawn: `create_agent` arguments: title, labels (role, issue, round and
   marked optional:
 
   role                 arguments              extras in the message
-  scoper               --issue                none
+  scoper               --issue --wave-branch  wave branch
   lead (round 1)       --issue --round 1 --wave-branch --workspace
                                               wave branch, notes file
   lead (review fix)    ... --review-file --stage
@@ -70,7 +71,10 @@ spawn: `create_agent` arguments: title, labels (role, issue, round and
   present, replaces `package.stages` (reviewer models and the lead's
   disposition alike).
 
-  --landed is `<PR>:<issue>:<lead agentId>`, one per landed PR.
+  --landed, one per entry in sync.py's `landed.prs`: `<PR>:<issue>:<lead
+  agentId>` for a lane's PR, `<PR>:<issue>` or `<PR>` for a PR with no
+  lead or issue to name, and `commit:<sha>` per commit of an entry whose
+  `pr` is null.
   --fix names a fix-round task the lead briefs (review findings, a CI
   failure): letters, digits, `.`, `_` and `-`, up to 30, e.g. `F2-F5` or
   `nits`. An implementer takes exactly one of --sub-issue or --fix.
@@ -78,7 +82,8 @@ spawn: `create_agent` arguments: title, labels (role, issue, round and
   go next to the run state, absolute: <setup dir>/reviews/, created on the
   spawn. Committed ones go under `reviews.dir`, relative to the agent's
   worktree (the lane's, or the merger's), and the message says so.
-  Paths, SHAs and agent IDs are in backticks.
+  SHAs are full (40 or 64 hex characters), and paths, SHAs and agent IDs
+  are in backticks.
   A lead with --round > 1 needs exactly one of --review-file or --ci-failed.
   --stage for a lead is the stage whose review it responds to.
   Roles with no --workspace spawn in the caller's own workspace: the
@@ -118,15 +123,19 @@ import sys
 SCRIPT_SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TITLE_MAX = 60  # create_agent.title maxLength
 
-SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
+# Full SHAs only (SHA-1 or SHA-256), as ci_wait.py takes: a short one can become
+# ambiguous, and every SHA here ends up in a ci_wait.py, sync.py or git command.
+SHA_RE = re.compile(r"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")
 AGENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 NUMBER_RE = re.compile(r"^#?([0-9]+)$")  # ASCII only: str.isdigit and \d accept "²" and "١"
-LANDED_RE = re.compile(r"^#?([0-9]+):#?([0-9]+):([A-Za-z0-9][A-Za-z0-9-]*)$")
+# <PR>[:<issue>[:<lead agentId>]], or commit:<sha> (sync.py prints 12 characters).
+LANDED_RE = re.compile(r"^#?([0-9]+)(?::#?([0-9]+)(?::([A-Za-z0-9][A-Za-z0-9-]*))?)?$")
+LANDED_COMMIT_RE = re.compile(r"^commit:([0-9a-fA-F]{7,64})$")
 FIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,29}$")
 
 # Per role: (required, optional) argument names. Anything else given is refused.
 ROLES = {
-    "scoper": ({"issue"}, set()),
+    "scoper": ({"issue", "wave_branch"}, set()),
     "lead": ({"issue", "round", "wave_branch", "workspace"},
              {"review_file", "stage", "ci_failed"}),
     "reviewer": ({"issue", "round", "stage", "workspace"}, set()),
@@ -331,14 +340,27 @@ def one_line(name, value):
 
 def sha(name, value):
     if not SHA_RE.match(value):
-        raise Refuse(f"{flag(name)} isn't a commit SHA: {value!r}")
-    return value
+        raise Refuse(f"{flag(name)} isn't a full commit SHA (40 or 64 hex characters; "
+                     f"`git rev-parse <sha>` gives one): {value!r}")
+    return value.lower()
 
 
 def agent_id(name, value):
     if not AGENT_ID_RE.match(value):
         raise Refuse(f"{flag(name)} isn't an agent ID: {value!r}")
     return value
+
+
+def landed_entry(item):
+    """One --landed entry, rendered for the merge reviewer."""
+    item = item.strip()
+    if m := LANDED_COMMIT_RE.match(item):
+        return f"commit {code(m[1].lower())} (no PR)"
+    m = LANDED_RE.match(item)
+    if not m:
+        raise Refuse(f"--landed takes <PR>[:<issue>[:<lead agentId>]] or commit:<sha>: {item!r}")
+    about = ([f"issue #{m[2]}"] if m[2] else []) + ([f"lead {code(m[3])}"] if m[3] else [])
+    return f"PR #{m[1]}" + (f" ({', '.join(about)})" if about else "")
 
 
 def wave_branch(value):
@@ -514,6 +536,8 @@ def render_spawn(args):
             extras.append(f"Disposition: {stage_disposition(setup, args.stage, args.issue)}.")
         if args.ci_failed is not None:
             extras.append(f"CI failed on head SHA: {code(sha('ci_failed', args.ci_failed))}.")
+    elif role == "scoper":
+        extras.append(f"Wave branch: {code(wave_branch(args.wave_branch))}.")
     elif role == "reviewer":
         path, review_dir = review_file(setup, setup_dir, f"{args.issue}-r{args.round}.md")
         extras.append(f"Round: {args.round}.")
@@ -527,12 +551,7 @@ def render_spawn(args):
         title = f"merger {w}"
     elif role == "merge-reviewer":
         path, review_dir = review_file(setup, setup_dir, f"{args.issue}-merge-r{args.round}.md")
-        landed = []
-        for item in args.landed:
-            m = LANDED_RE.match(item.strip())
-            if not m:
-                raise Refuse(f"--landed takes <PR>:<issue>:<lead agentId>: {item!r}")
-            landed.append(f"PR #{m[1]} (issue #{m[2]}, lead {code(m[3])})")
+        landed = [landed_entry(item) for item in args.landed]
         conflicts = [code(one_line("conflicts", c)) for c in args.conflicts.split(",") if c.strip()]
         if not conflicts:
             raise Refuse("--conflicts names no files")

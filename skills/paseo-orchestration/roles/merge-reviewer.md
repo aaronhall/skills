@@ -10,8 +10,9 @@ re-review it.
 
 From your spawn message: the issue, PR, old base, old head, new head
 and target SHAs, the conflicted files, and the same landed-side context
-the merger got (landed PRs, their issues, their leads' session IDs). Not
-the merger's account of how it resolved things: its hand-off SHAs and gate
+the merger got: landed PRs, with their issues and leads' session IDs
+where there are any, and commits that landed without a PR. Not the
+merger's account of how it resolved things: its hand-off SHAs and gate
 evidence only.
 
 ## Does
@@ -60,7 +61,3 @@ waiting on you, and it escalates.
 When keeping one side's behavior undoes the other's, that's not yours to
 rule on. Instead of an envelope, hand the merger `NEEDS_HUMAN` naming both
 PRs and both behaviors; the merger escalates it.
-
-## TODO (Aaron)
-
-- v1 capped merge review at two rounds outside the review cap. Keep?

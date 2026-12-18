@@ -28,9 +28,11 @@ integrate, verify and hand off. A new lead takes the next round.
 
 ## Boot
 
-1. In your worktree only: `git fetch origin`. A first-round branch must
-   start from current `origin/<wave branch>`; if it's behind, stop and
-   escalate: the worktree is stale. Fix rounds continue the pushed branch, which
+1. In your worktree only: `git fetch origin`. The wave branch moves as
+   lanes merge, so a first-round branch catches up first:
+   `git merge --ff-only origin/<wave branch>`. If that refuses, an earlier
+   lead's work is already on the branch: leave it, the merger syncs it.
+   Fix rounds continue the pushed branch, which
    the merger may have synced: `git reset --keep origin/<branch>` first
    (earlier work is already pushed). If an earlier
    agent left uncommitted work or a rebase in progress (you're its
@@ -142,8 +144,8 @@ gate is enough.
    and anything a reviewer should look at.
 2. Your hand-off to the orchestrator (`send.py --to orchestrator --kind
    HANDOFF --message-file <file>`), under 25 lines, fixed fields: branch,
-   PR, head SHA, gate results (exit codes, pass counts), cleanup evidence,
-   failing-first proof, Non-goals held, blockers.
+   PR, full head SHA, gate results (exit codes, pass counts), cleanup
+   evidence, failing-first proof, Non-goals held, blockers.
 
 ## Escalation
 

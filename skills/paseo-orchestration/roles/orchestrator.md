@@ -113,14 +113,15 @@ the wave branch or parked.
    and record its ID as `mergerId` in the state file: agents reach it
    with `send.py --to merger`. It sends you a `REPORT` when a
    PR's CI comes back anything but green, and when the wave is merged.
-3. **Scope.** Per issue: fast-forward your checkout to `origin/<base>`,
-   then spawn a scoper, so it scopes against current main. Wait for its
-   hand-off.
+3. **Scope.** Per issue: `git fetch origin`, fast-forward your checkout
+   to `origin/<base>`, then spawn a scoper with the wave branch. Wait for
+   its hand-off.
 4. **Build.** Before launching leads to work on issues, make sure the
    fast and slow gate commands in the setup file are still accurate. Warn
    Aaron if they need to be updated, or if a scoper's hand-off has a
    `gates:` line (the issue might need them changed): pass that line on
-   as is. Then create the issue's workspace and spawn a lead
+   as is. Then `git fetch origin`, so the lane branches from the wave
+   branch as it is now, create the issue's workspace, and spawn a lead
    in it. The lead's spawn creates the issue's notes file.
 5. **Review.** When the lead hands off, spawn a new reviewer for that
    round. The package's stages say which reviewer model each round uses
@@ -149,8 +150,8 @@ Never reuse a lead or a reviewer across rounds.
 The merger decides when and in what order each PR merges, does any
 rebases, and watches CI (`merger.md`). Your part is mechanical:
 
-- **Hand off** a done lane at once: issue, PR, head SHA, and its last
-  lead's session ID.
+- **Hand off** a done lane at once: issue, PR, full head SHA (a short
+  one is refused), and its last lead's session ID.
 
   ```
   scripts/spawn_args.py handoff --issue <N> --pr <P> --head <SHA> --lead <lead ID> \
