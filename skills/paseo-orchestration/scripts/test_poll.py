@@ -170,6 +170,21 @@ class FakePaseo:
         return subprocess.CompletedProcess(argv, 0, json.dumps(data), "")
 
 
+# models.json fixture (poll.py reads only `provider` and `available`), so tests don't follow edits to the real one.
+MODELS = {"models": {"opus": {"provider": "claude/claude-opus-5-5"}, "sonnet": {"provider": "claude/claude-sonnet-5-5"},
+                     "deepseek": {"provider": "pi/opencode-go/deepseek-v4.1-flash", "available": True},
+                     "gpt": {"provider": "codex/gpt"}, "bare": {"provider": "pi/ds"},
+                     "ember": {"provider": "pi/zen/ember", "available": False, "note": "not yet"}},
+          "aliases": {"dsf": "deepseek"}}
+
+
+def write_models(skill_dir, data=MODELS):
+    os.makedirs(os.path.join(skill_dir, "models"), exist_ok=True)
+    with open(os.path.join(skill_dir, "models", "models.json"), "w") as fh:
+        fh.write(data if isinstance(data, str) else json.dumps(data))
+    return skill_dir
+
+
 CFG = {"interval": 120, "stall_after": 1200, "notice_grace": 300, "max_lifetime": 43200,
        "usage_threshold": 90, "usage_lookahead": 600, "usage_sources": ["claude"]}
 
@@ -1126,7 +1141,8 @@ class Commands(TempDir):
         super().setUp()
         self.setup = self.path("pi", "setup.json")
         os.makedirs(self.path("pi"))
-        self.write_setup({})
+        self.skill = write_models(self.path("skill"))
+        self.write_setup({"skillDir": self.skill})
         self.state_path = self.path("pi", "wave-state.json")
         self.state = wave({"12": lane(agents=[("lead", 1, LEAD)])})
         self.write_state()
@@ -1181,10 +1197,10 @@ class Commands(TempDir):
     # --- config
 
     def test_config_defaults_setup_then_flags(self):
-        cfg = poll.resolve_config(self.args("once", "--setup", self.setup), {})
-        self.assertEqual(cfg, dict(poll.DEFAULTS, usage_sources=["claude"]))
+        cfg = poll.resolve_config(self.args("once", "--setup", self.setup), {"skillDir": self.skill})
+        self.assertEqual(cfg, dict(poll.DEFAULTS, usage_sources=["claude", "codex", "opencode-go", "pi"]))
         setup = {"poll": {"interval": 60, "stallAfter": 600, "usageSources": ["codex"]},
-                 "package": {"roles": {"lead": {"provider": "pi/x"}}}}
+                 "skillDir": self.path("nowhere")}  # models.json is read only for the default
         cfg = poll.resolve_config(self.args("once", "--setup", self.setup, "--interval", "30"), setup)
         self.assertEqual((cfg["interval"], cfg["stall_after"], cfg["usage_sources"]), (30, 600, ["codex"]))
         cfg = poll.resolve_config(self.args("once", "--setup", self.setup, "--usage-source", "x",
@@ -1194,17 +1210,35 @@ class Commands(TempDir):
     def test_pi_routes_bill_to_their_route(self):
         self.assertEqual([poll.usage_source(p) for p in ("pi/opencode-go/deepseek-v4.1-flash", "claude/claude-opus-5-5",
                                                          "pi/x", "codex")], ["opencode-go", "claude", "pi", "codex"])
-        setup = {"package": {"roles": {"lead": {"provider": "claude/claude-opus-5-5"},
-                                       "implementer": {"provider": "pi/opencode-go/deepseek-v4.1-flash"}}}}
-        cfg = poll.resolve_config(self.args("once", "--setup", self.setup), setup)
-        self.assertEqual(cfg["usage_sources"], ["claude", "opencode-go"])
 
-    def test_usage_sources_default_to_the_package_harnesses(self):
-        setup = {"package": {"roles": {"lead": {"provider": "claude/claude-opus-5-5"}, "scout": {"provider": "pi/ds"},
-                                       "bad": "x", "none": {}},
-                             "stages": [{"reviewer": {"provider": "codex/gpt"}}, "junk", {}]}}
-        cfg = poll.resolve_config(self.args("once", "--setup", self.setup), setup)
-        self.assertEqual(cfg["usage_sources"], ["claude", "codex", "pi"])
+    def test_usage_sources_default_to_every_available_models(self):
+        # Helpers run on whatever model their spawner picks, so the package can't say which sources matter.
+        cfg = poll.resolve_config(self.args("once", "--setup", self.setup), {"skillDir": self.skill})
+        self.assertEqual(cfg["usage_sources"], ["claude", "codex", "opencode-go", "pi"])  # not ember's "zen"
+        self.assertEqual(poll.resolve_config(self.args("once", "--setup", self.setup),
+                                             {"skillDir": self.skill, "poll": {"usageSources": []}})["usage_sources"],
+                         cfg["usage_sources"])
+        write_models(self.skill, {"models": {"ember": {"provider": "pi/zen/ember", "available": False}}})
+        self.assertEqual(poll.model_sources({"skillDir": self.skill}), [])
+
+    def test_models_file_defaults_to_this_scripts_skill(self):
+        with mock.patch.object(poll, "SKILL_DIR", self.skill):
+            self.assertEqual(poll.model_sources({}), ["claude", "codex", "opencode-go", "pi"])
+        self.assertTrue(all(isinstance(s, str) and s for s in poll.model_sources({})))  # the real models.json
+
+    def test_unreadable_or_malformed_models_file_is_refused(self):
+        for data in ("{nope", "[]", "{}", '{"models": []}', '{"models": {"x": "claude"}}', '{"models": {"x": {}}}',
+                     '{"models": {"x": {"provider": 5}}}'):
+            write_models(self.skill, data)
+            with self.assertRaises(poll.Refuse, msg=data) as cm:
+                poll.resolve_config(self.args("once", "--setup", self.setup), {"skillDir": self.skill})
+            self.assertIn("can't read usage sources from models file", str(cm.exception))
+        with self.assertRaises(poll.Refuse):
+            poll.model_sources({"skillDir": self.path("nowhere")})
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(poll.main(["once", "--setup", self.setup, "--orchestrator", ORCH]), 2)
+        self.assertIn("poll: can't read usage sources from models file", err.getvalue())
 
     def test_bad_config_is_refused(self):
         for section in ({"interval": 0}, {"stallAfter": "20m"}, {"noticeGrace": True}, {"usageSources": "claude"},
@@ -1505,7 +1539,7 @@ class DetachedEndToEnd(TempDir):
         os.makedirs(self.path("pi"))
         setup = self.path("pi", "setup.json")
         with open(setup, "w") as fh:
-            json.dump({}, fh)
+            json.dump({"skillDir": write_models(self.path("skill"))}, fh)
         with open(self.path("pi", "wave-state.json"), "w") as fh:
             json.dump(wave(), fh)
         env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"], PASEO_AGENT_ID=ORCH)

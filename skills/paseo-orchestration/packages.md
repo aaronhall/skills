@@ -1,17 +1,21 @@
 # Packages
 
-A package maps roles to models and sets the shape of the review loop. Role
-files never name a model; packages do. Aaron assigns one per wave, for
-example "package A @xhigh for every lane in wave 1".
+A package is a preset: a common pairing of lead and reviewer models, plus
+the shape of the review loop. Role files never name a model; packages and
+Aaron do. Aaron picks models per run and per issue, usually by naming a
+package, for example "package A @xhigh for every lane in wave 1".
 
-- At the start of a run, the orchestrator resolves every role in the
-  package through `models.md`, confirms the table with Aaron once, and
-  records it under `package` in the setup file. Every spawn uses those
-  values.
+- At the start of a run, the orchestrator writes the package's models
+  into the setup file as shorthands (`setup-schema.md`) and confirms the
+  table with Aaron once. `spawn-args.py` resolves each shorthand through
+  `models/models.json`.
 - A thinking level written as a choice (`high | xhigh`) is a question for
   Aaron at that point.
-- Overrides ("A, but the lead at high") change the resolved table. TODO
-  (Aaron, F3): per-lane overrides.
+- Changes for the run ("A, but the lead at high") change the run's table.
+  Changes for one issue ("#50 on B", "Sonnet leads #50") go under
+  `package.issues.<N>`; an issue's own `stages` replace the run's.
+- Scouts and implementers aren't in packages: the agent that spawns them
+  picks each one's model (`models/index.md`).
 - Never carry a package forward to a new wave without Aaron saying so.
 
 ## The review loop
@@ -45,8 +49,6 @@ best guesses.
 | Role | Model | Thinking |
 |---|---|---|
 | Scoper | `opus` | `xhigh` |
-| Scout | `deepseek` | `high` |
-| Implementer | `deepseek` | `high` |
 | Merger | the package's lead model | the lead's |
 | Merge reviewer | the package's last-stage reviewer model | that stage's |
 | Feedback collector | `deepseek` | `high` |
@@ -72,14 +74,14 @@ Lead: `sonnet`, `xhigh`.
 | 1 | `pass` | `deepseek` | `high` | `discretion` | 1 | r1 |
 | 2 | `loop` | `opus` | `xhigh` | `binding` | 3 | r2–r4 |
 
-### C: DeepSeek leads, Spark loop, Sonnet loop
+### C: DeepSeek leads, Ember loop, Sonnet loop
 
 Lead: `deepseek`, `high`.
 
 | Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
 |---|---|---|---|---|---|---|
-| 1 | `loop` | `spark` | `xhigh` | `discretion` | 2 | r1–r2 |
+| 1 | `loop` | `ember` | `xhigh` | `discretion` | 2 | r1–r2 |
 | 2 | `loop` | `sonnet` | `xhigh` | `binding` | 3 | r3–r5 |
 
 Round ranges are maximums. A stage that exits early shifts the next
-stage's numbers down: C with Spark passing on r1 puts Sonnet at r2–r4.
+stage's numbers down: C with Ember passing on r1 puts Sonnet at r2–r4.

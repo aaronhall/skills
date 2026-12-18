@@ -4,6 +4,9 @@ Web research behind `FINDINGS.md` (F1 and F4 in `../v2-planning.md`), run
 2026-12-17.
 
 - `FINDINGS.md`: the draft model notes for leads, distilled from the reports.
+  Superseded by `skills/paseo-orchestration/models/` (2026-12-17), which
+  folds it into the shorthand index plus one file per model; kept as the
+  research record.
 - `BRIEF.md`: the shared brief every researcher got.
 - `deepseek-at-max/` and `deepseek-at-high/`: the same five research tasks,
   one agent per model, run twice on DeepSeek V4.1 Flash 1214 (Pi, OpenCode

@@ -50,10 +50,13 @@ Roles that spawn agents (orchestrator, scoper, lead, merger):
 - Render every spawn with `scripts/spawn-args.py spawn --setup <setup file>
   --role <role> …` (its docstring lists each role's arguments) and pass its
   `create_agent` JSON to Paseo MCP unchanged. Never write a spawn by hand:
-  the script takes the model, thinking level and mode from the package and
-  the labels and title from the role. Scouts and implementers get your
-  task text through `--task-file`. Check the `create_agent` response shows
-  the provider, model and thinking the script rendered.
+  the script resolves the model through `models/models.json`, and takes
+  the labels and title from the role. Every role but scouts and
+  implementers gets its model from the package. For scouts and
+  implementers you pick: pass `--model <shorthand> --thinking <level>`,
+  chosen with `models/index.md`, and give them your task text through
+  `--task-file`. Check the `create_agent` response shows the provider,
+  model and thinking the script rendered.
 - The script turns finish notices on for scouts and implementers, whose
   final response is their report, and off for every other role, which
   reports through `send.py`.

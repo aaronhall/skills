@@ -41,15 +41,17 @@ each script's own files under `<script>/` (`gate/`, `ci-wait/`, `poll/`).
   "package": {
     "name": "A",
     "roles": {
-      "<role>": { "provider": "claude/claude-opus-5-5",
-                  "thinkingOptionId": "xhigh", "modeId": "auto" }
+      "<role>": { "model": "opus", "thinking": "xhigh" }
     },
     "stages": [
       { "stage": 1, "kind": "loop", "disposition": "discretion", "cap": 4,
-        "reviewer": { "provider": "claude/claude-sonnet-5-5",
-                      "thinkingOptionId": "xhigh", "modeId": "auto" } }
+        "reviewer": { "model": "sonnet", "thinking": "high" } }
     ],
-    "roundCap": 4
+    "roundCap": 4,
+    "issues": {
+      "<N>": { "roles": { "lead": { "model": "sonnet", "thinking": "xhigh" } },
+               "stages": [ "...optional: replaces the run's stages for #N" ] }
+    }
   },
   "poll": { "interval": 120, "stallAfter": 1200, "noticeGrace": 300,
             "usageThreshold": 90,
@@ -62,9 +64,17 @@ each script's own files under `<script>/` (`gate/`, `ci-wait/`, `poll/`).
 command-line flags override it.
 
 - `package.roles` keys are role file names without `.md`: `scoper`,
-  `lead`, `scout`, `implementer`, `merger`, `merge-reviewer`,
-  `feedback-collector`. Reviewers are per stage, under `stages`, not in
-  `roles`.
-- `provider` is the exact `create_agent.provider` string (`models.md`).
-  `modeId` is present only when the harness has modes.
+  `lead`, `merger`, `merge-reviewer`, `feedback-collector`. Reviewers are
+  per stage, under `stages`, not in `roles`. Scouts and implementers
+  aren't in the package: their spawner passes `--model` and `--thinking`.
+- `model` is a shorthand from `models/models.json`, and `thinking` one of
+  the levels it allows there. `spawn-args.py` resolves both into the
+  exact provider, thinking and mode, and refuses anything else.
+- `package.issues.<N>` holds Aaron's per-issue choices. For a spawn about
+  issue N, a role's entry there wins over `package.roles`, and its
+  `stages`, when present, replace the run's (reviewer models and
+  dispositions alike). The merger and feedback collector serve the whole
+  run and use only the run's entries.
+- `poll.usageSources` defaults to the billing sources of every available
+  model in `models/models.json`.
 - `branchPattern` contains `{N}`, replaced by the issue number.
