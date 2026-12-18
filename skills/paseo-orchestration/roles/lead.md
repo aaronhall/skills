@@ -119,7 +119,8 @@ your model's tokens on work a helper could do.
    those findings, and why, in your summary comment.
 
 **Nits-only round.** When your review file is a PASS whose only open
-findings are Nits, no reviewer follows you, so you're the last check.
+findings are Nits, you may be the last check: on the last stage, no
+reviewer follows you.
 Give the Nits to one implementer as one task, apply PR-text Nits yourself
 (`gh pr edit`), and read the whole diff before you commit. Accept only
 changes to docs, comments and the PR body. Leave out anything that would
@@ -141,7 +142,9 @@ gate is enough.
 
 1. One comment on the issue, at the end of your run (not one per
    change): what you did, how it diverged from the issue's plan and why,
-   and anything a reviewer should look at.
+   anything a reviewer should look at, and the `run_tests.py` run ID of
+   each gate you ran on the head SHA you hand off, on a clean tree. The
+   reviewer checks those runs itself.
 2. Your hand-off to the orchestrator (`send.py --to orchestrator --kind
    HANDOFF --message-file <file>`), under 25 lines, fixed fields: branch,
    PR, full head SHA, gate results (exit codes, pass counts), cleanup

@@ -24,7 +24,10 @@ start     Runs `gates.fast` or `gates.slow` from the setup file with /bin/sh,
           --no-wake.
 status    With --id: one JSON object: id, status (starting, queued, running,
           passed or failed), gate, lane, agent, wake, createdAt (epoch),
-          wakeReason and message (the wake line) when there are any,
+          head and dirty (the worktree's commit when the run started, and
+          whether it had uncommitted or untracked changes then; only in a
+          git worktree), wakeReason and message (the wake line) when there
+          are any,
           exitCode, counts ({passed, failed, skipped}, only when a pytest,
           cargo test, vitest or jest summary line is in the log),
           elapsedSeconds, reason (when there is one), tail (the log's last
@@ -228,6 +231,21 @@ def resolve_worktree(path):
     return p.stdout.strip()
 
 
+def worktree_head(worktree):
+    """(commit, dirty) of the worktree as a run starts, or (None, None) outside git.
+    dirty means uncommitted or untracked changes: the run didn't test exactly that commit."""
+    try:
+        head = subprocess.run(["git", "-C", worktree, "rev-parse", "--verify", "-q", "HEAD"],
+                              capture_output=True, text=True)
+        status = subprocess.run(["git", "-C", worktree, "status", "--porcelain"],
+                                capture_output=True, text=True)
+    except OSError:
+        return None, None
+    if head.returncode != 0 or status.returncode != 0:
+        return None, None
+    return head.stdout.strip(), bool(status.stdout.strip())
+
+
 def new_log(path):
     """Create a log that didn't exist before: a reused log can fake a green."""
     try:
@@ -360,6 +378,8 @@ def summary(state, brief=False):
     out = {"id": state["id"], "status": status, "gate": state["gate"], "lane": state["lane"],
            "agent": state.get("agent"), "wake": state.get("wake", "off"),
            "createdAt": state["createdAt"]}
+    if state.get("head"):
+        out["head"], out["dirty"] = state["head"], state["dirty"]
     for key in ("wakeReason", "message"):
         if state.get(key):
             out[key] = state[key]
@@ -424,6 +444,7 @@ def cmd_start(args):
         raise Fail("no agent to wake: pass --agent, run inside a Paseo agent ($PASEO_AGENT_ID), "
                    "or pass --no-wake")
     worktree = resolve_worktree(args.worktree)
+    head, dirty = worktree_head(worktree)
     run_dir = os.path.join(os.path.dirname(setup_path), RUN_DIR)
     rid = new_id(args.lane, args.gate)
     state_path = os.path.join(run_dir, rid + ".json")
@@ -437,7 +458,7 @@ def cmd_start(args):
     try:
         state = {
             "id": rid, "lane": args.lane, "gate": args.gate, "command": command,
-            "worktree": worktree, "setup": setup_path, "log": log,
+            "worktree": worktree, "head": head, "dirty": dirty, "setup": setup_path, "log": log,
             "lock": args.gate == "slow" and gates.get("parallelSlow") is not True,
             "lockPath": os.path.join(host_dir(), "slow.lock"),
             "agent": agent, "wake": "off" if agent is None else "pending",

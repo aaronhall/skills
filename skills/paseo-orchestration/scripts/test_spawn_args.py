@@ -63,17 +63,15 @@ SETUP = {
             "feedback-collector": {"model": "dsf", "thinking": "max"},
         },
         "stages": [
-            {"stage": 1, "kind": "pass", "disposition": "discretion", "cap": 1,
+            {"stage": 1, "disposition": "discretion", "cap": 1,
              "reviewer": {"model": "deepseek", "thinking": "max"}},
-            {"stage": 2, "kind": "loop", "disposition": "binding", "cap": 3,
+            {"stage": 2, "disposition": "binding", "cap": 3,
              "reviewer": {"model": "opus", "thinking": "xhigh"}},
         ],
-        "roundCap": 4,
         "issues": {
             "50": {"roles": {"lead": {"model": "opus", "thinking": "high"}},
-                   "stages": [{"stage": 1, "kind": "loop", "disposition": "binding", "cap": 2,
-                               "reviewer": {"model": "sonnet", "thinking": "high"}}],
-                   "roundCap": 2},
+                   "stages": [{"stage": 1, "disposition": "binding", "cap": 2,
+                               "reviewer": {"model": "sonnet", "thinking": "high"}}]},
         },
     },
 }

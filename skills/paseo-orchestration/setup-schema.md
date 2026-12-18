@@ -44,10 +44,9 @@ each script's own files under `<script>/` (`run_tests/`, `ci_wait/`, `poll/`).
       "<role>": { "model": "opus", "thinking": "xhigh" }
     },
     "stages": [
-      { "stage": 1, "kind": "loop", "disposition": "discretion", "cap": 4,
+      { "stage": 1, "disposition": "discretion", "cap": 4,
         "reviewer": { "model": "sonnet", "thinking": "high" } }
     ],
-    "roundCap": 4,
     "issues": {
       "<N>": { "roles": { "lead": { "model": "sonnet", "thinking": "xhigh" } },
                "stages": [ "...optional: replaces the run's stages for #N" ] }

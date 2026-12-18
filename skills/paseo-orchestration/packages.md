@@ -20,12 +20,15 @@ package, for example "package A @xhigh for every lane in wave 1".
 
 ## The review loop
 
-- A **stage** is one reviewer model's part of the loop. Every round is a
-  new reviewer session.
-- A `pass` stage is one round. The next lead responds to it, and the next
-  stage covers those fixes.
-- A `loop` stage runs rounds until a PASS or the stage's cap. A stage at
-  its cap without a PASS is an exhausted loop (`roles/orchestrator.md`).
+- A **stage** is one reviewer model's part of the loop. It runs rounds
+  until a PASS or its cap, then the lane moves to the next stage. Every
+  round is a new reviewer session.
+- After each round, a new lead responds to whatever it left open, and the
+  next round reviews the result. A PASS with nothing open goes straight to
+  the next stage. Nits left by the last stage's PASS get a lead round with
+  no review after it.
+- A stage at its cap without a PASS just ends, except the last: that
+  exhausts the lane (`roles/orchestrator.md`).
 - Rounds are numbered across the whole lane (r1, r2, …), not per stage.
 - Each stage sets a **disposition**, how the lead treats its findings
   (defined in `roles/lead.md`). Use `discretion` when the reviewer is
@@ -57,31 +60,37 @@ best guesses.
 
 TODO (Aaron, F3): expand and define these better. Only A ran in cobrowser.
 
-### A: Opus leads, Sonnet loop
+B and C overrule the model guide on purpose: they put DeepSeek where
+`models/deepseek.md` says not to, as B's first reviewer and as C's lead
+(and so C's merger). The guide's case there rests on thin, mostly older
+evidence; these packages test it cheaply, with a stronger `binding`
+stage after DeepSeek's work in both.
+
+### A: Opus leads, Sonnet reviews
 
 Lead: `opus`, `high`.
 
-| Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
-|---|---|---|---|---|---|---|
-| 1 | `loop` | `sonnet` | `high` | `discretion` | 4 | r1–r4 |
+| Stage | Reviewer | Thinking | Disposition | Cap | Rounds |
+|---|---|---|---|---|---|
+| 1 | `sonnet` | `high` | `discretion` | 4 | r1–r4 |
 
-### B: Sonnet leads, DeepSeek pass, Opus loop
+### B: Sonnet leads, DeepSeek then Opus review
 
 Lead: `sonnet`, `xhigh`.
 
-| Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
-|---|---|---|---|---|---|---|
-| 1 | `pass` | `deepseek` | `high` | `discretion` | 1 | r1 |
-| 2 | `loop` | `opus` | `xhigh` | `binding` | 3 | r2–r4 |
+| Stage | Reviewer | Thinking | Disposition | Cap | Rounds |
+|---|---|---|---|---|---|
+| 1 | `deepseek` | `high` | `discretion` | 1 | r1 |
+| 2 | `opus` | `xhigh` | `binding` | 3 | r2–r4 |
 
-### C: DeepSeek leads, Ember loop, Sonnet loop
+### C: DeepSeek leads, Ember then Sonnet review
 
 Lead: `deepseek`, `high`.
 
-| Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
-|---|---|---|---|---|---|---|
-| 1 | `loop` | `ember` | `xhigh` | `discretion` | 2 | r1–r2 |
-| 2 | `loop` | `sonnet` | `xhigh` | `binding` | 3 | r3–r5 |
+| Stage | Reviewer | Thinking | Disposition | Cap | Rounds |
+|---|---|---|---|---|---|
+| 1 | `ember` | `xhigh` | `discretion` | 2 | r1–r2 |
+| 2 | `sonnet` | `xhigh` | `binding` | 3 | r3–r5 |
 
 Round ranges are maximums. A stage that exits early shifts the next
 stage's numbers down: C with Ember passing on r1 puts Sonnet at r2–r4.
