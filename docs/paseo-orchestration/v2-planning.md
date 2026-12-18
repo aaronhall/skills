@@ -29,6 +29,10 @@ happens in its own session.
 
 ## Status and next steps (2026-12-18)
 
+**Remaining work is in GitHub issues** (milestone `paseo-orchestration v2`, label
+`skill:paseo-orchestration`). [#42](https://github.com/aaronhall/skills/issues/42) lists them all in order. Links below
+point at the issue for each open item.
+
 - **Decided:** R2–R5 and R7–R10 (R10 was added by Aaron). Decisions are
   recorded under each topic. **Deferred:** R1 (run state and handoffs;
   manual handoffs for now, with a checklist under R1) and the rest of R6
@@ -49,6 +53,8 @@ happens in its own session.
 - **Aaron's own sessions:** each role file one by one, the reviewer review
   (G9), how the scoper sizes work (R3), and the run files' size, location
   and context cost (B5, which includes where the setup file lives).
+  Issues: one review per role plus the shared files ([#16](https://github.com/aaronhall/skills/issues/16)–[#25](https://github.com/aaronhall/skills/issues/25); the
+  reviewer's [#22](https://github.com/aaronhall/skills/issues/22) covers G9, the scoper's [#18](https://github.com/aaronhall/skills/issues/18) covers R3), and B5 [#29](https://github.com/aaronhall/skills/issues/29).
 - **Scripts:** written, reviewed and live-checked (2026-12-16); see
   "Scripts for the scripts agent" below. The four hyphenated scripts were
   renamed to underscore names (PEP 8) on 2026-12-18: `ci_wait.py`,
@@ -82,14 +88,15 @@ happens in its own session.
   - An end-to-end smoke run on the scratch repo
     `aaronhall/paseo-orch-scratch`: two or three toy issues, cheap models,
     one wave from scoper to the wave PR. Each script was live-checked on
-    its own; the whole flow has never run.
+    its own; the whole flow has never run. Issue [#27](https://github.com/aaronhall/skills/issues/27), blocked by the
+    pre-run fixes ([#4](https://github.com/aaronhall/skills/issues/4)–[#14](https://github.com/aaronhall/skills/issues/14)) and every role review.
   - When `v2` merges to `main` (`main` is what installs): Aaron will
     decide.
 - **Open to-dos:**
   - **Messaging protocol: decided and built (2026-12-16 and -17).** No
     finish notices between roles; every message goes through `send.py`.
     Rulings, Paseo's notice mechanics and what's still open: **Messaging
-    protocol** below. Open: Aaron reviews `send.py` and its message kinds.
+    protocol** below. Open: Aaron reviews `send.py` and its message kinds ([#11](https://github.com/aaronhall/skills/issues/11)).
   - **Harness audit: done (2026-12-16).** The compaction self-report is
     removed from `common.md`; the sizing target in `scoper.md` stays
     until Aaron reviews the scoper. Follow-ups:
@@ -113,7 +120,7 @@ happens in its own session.
       equivalent? And are CLI calls actually cheaper than MCP calls for
       Paseo? Also unverified: whether Paseo-spawned pi agents get Paseo's
       MCP tools (package C runs leads and the merger on pi; on the
-      macbook pi loads MCP through `pi-mcp-adapter`).
+      macbook pi loads MCP through `pi-mcp-adapter`). Issue [#26](https://github.com/aaronhall/skills/issues/26).
     - **`gate.py` is now `run_tests.py` (Aaron, 2026-12-18).** Its
       chunked `wait` existed so a lead's turn wouldn't end mid-gate and
       fire a finish notice; nobody gets finish notices now. The agent
@@ -137,9 +144,10 @@ happens in its own session.
       `poll.py` reads runs before agents, and a run with no result after
       `--test-run-max` (2 h) is reported. Left as known: a `paseo send`
       that times out but was delivered is retried (a duplicate wake), and
-      `ci_wait.py` still has no archived-agent check.
+      `ci_wait.py` still has no archived-agent check. Both: [#12](https://github.com/aaronhall/skills/issues/12).
     - **Move `.pi/paseo-orchestration` to `.paseo-orchestration` in the
       project root.** The state directory is named after the pi harness.
+      Part of B5, [#29](https://github.com/aaronhall/skills/issues/29).
   - **Explore a mechanism for stuck agents (Aaron, 2026-12-16).** The
     prompting was removed; build something that detects a stuck agent and
     makes it actionable. `poll.py` already reports possible stalls (no
@@ -147,7 +155,7 @@ happens in its own session.
     agents that went idle without reporting; the orchestrator no longer
     has instructions for either. What the orchestrator should do with
     those findings meanwhile (e.g. pass them to Aaron as they are) is
-    deferred too (Aaron, 2026-12-17).
+    deferred too (Aaron, 2026-12-17). Issue [#30](https://github.com/aaronhall/skills/issues/30).
   - `docs/orch-v2-research/all-agents.json` (see Housekeeping; Aaron is
     leaving it as is).
 
@@ -307,12 +315,12 @@ settled, kept for its reasoning.
       orchestrator records the merger's ID as `mergerId` in the state.
   - **Still open.**
     - Aaron reviews `send.py`, including its message kinds, which are the
-      protocol's vocabulary.
+      protocol's vocabulary ([#11](https://github.com/aaronhall/skills/issues/11)).
     - `poll.py` may flag a lead once as idle after it answers a
       `QUESTION` after its hand-off. Its docstring accepts one message
       per such turn.
     - The smoke run should check how often agents forget to send their
-      report, and that pi agents can run `send.py`.
+      report, and that pi agents can run `send.py`. Both in [#27](https://github.com/aaronhall/skills/issues/27).
 
 ## Where every B–J item stands (2026-12-18)
 
@@ -333,7 +341,8 @@ settled. This is the map.
 - **Deferred to a session or project:** B2, D3 and D4 (R1), B5 (Aaron's run-files session), G9 itself
   (Aaron's reviewer session), and G5 and G8 (folded into G9).
 - **After the baseline (steps 4 and 5):** D5, D6, D7, E3, J1; B3, F3,
-  F4, F5, G1, G2, G10 (G10's research is done).
+  G1, G2, G10 (G10's research is done). F4 and F5 are done (Aaron,
+  2026-12-18); G1 is folded into the role reviews.
 - **Left out for now:** G6, and B4 (the messaging protocol made it moot).
 - **K:** K1 first pass done; K2 (concision) continues as Aaron reviews
   each role file.
@@ -349,7 +358,7 @@ the files as well, as a TODO or plainly.
    That's one mechanical extra beyond "the issue number and nothing else"
    (R10). **To settle in the run-files session (B5)** (Aaron,
    2026-12-16); the alternative is a fixed location every worktree finds
-   by itself.
+   by itself. ([#29](https://github.com/aaronhall/skills/issues/29))
 2. **Resolved package. Confirmed (Aaron, 2026-12-16).** The orchestrator
    resolves the whole package once per run, confirms it with Aaron once,
    and records it in the setup file. Roles that spawn helpers read their
@@ -371,7 +380,7 @@ the files as well, as a TODO or plainly.
    orchestrator's checkout's workspace and write nothing there. The merger
    works in each lane's worktree with `git -C`. Merge reviewers run in the
    lane's workspace, spawned by the merger.
-5. **P3s after a final PASS** follow v1 until G9 decides: a new lead fixes
+5. **P3s after a final PASS** ([#22](https://github.com/aaronhall/skills/issues/22)) follow v1 until G9 decides: a new lead fixes
    or declines them, and a new reviewer checks the result.
 6. **Per-stage disposition: kept** (Aaron, 2026-12-16, reversing the
    first pass). The first pass replaced it with a severity rule (always
@@ -395,7 +404,7 @@ the files as well, as a TODO or plainly.
    it's harness-specific. The sizing target in `scoper.md` stays.
 9. **State file.** v2 layout in `roles/orchestrator.md`, keyed by
    issue (sub-issues are the lead's, R3 revision), with an `owner` field for manual handoffs (R1).
-10. **Tracking issue** is kept as an optional setup item, with a TODO
+10. **Tracking issue** ([#17](https://github.com/aaronhall/skills/issues/17)) is kept as an optional setup item, with a TODO
     asking whether it's still needed.
 11. **models.md** (now `models/index.md`): Codex modes removed (never used, R9).
 
@@ -569,7 +578,7 @@ prompt and into code.
 
 **Topics:**
 
-- [ ] **R1 No model of a run longer than one session.** *(Deferred by
+- [ ] **R1 No model of a run longer than one session.** [#28](https://github.com/aaronhall/skills/issues/28) *(Deferred by
       Aaron 2026-12-15; moved on to R2. Questions still open.)* The state file
       (`orchestrator.md:22`) has no owner field and no history. Nothing in
       the skill covers quota, pause, or handing a run to a new orchestrator.
@@ -734,7 +743,7 @@ prompt and into code.
       excluded from git. Only one lead works an issue at a time, so
       there's one writer per file.
 - [ ] **R6 Reviews are accurate, but the brief narrows them and rules
-      conflict.** Missed bugs were outside the brief's "sharp edges" list
+      conflict.** [#22](https://github.com/aaronhall/skills/issues/22) Missed bugs were outside the brief's "sharp edges" list
       (`orchestrator.md:140`, A7). Rules that conflict:
   - "Re-review nits even on PASS" (`reviewer.md:44`) versus packages exiting
     on PASS (`packages.md:30`).
@@ -964,10 +973,10 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
 - [x] **B1** Cut what lands in the orchestrator's context (informed by A2):
       quieter tool output, compact worker hand-offs, delegating sweeps to
       subagents or scripts. *(Settled by R2 and R10.)*
-- [ ] **B2** Smooth handoff of a live orchestration to a fresh orchestrator
+- [ ] **B2** [#28](https://github.com/aaronhall/skills/issues/28) Smooth handoff of a live orchestration to a fresh orchestrator
       session: the wave state file plus a handoff procedure, so a run never
       depends on one session's context surviving.
-- [ ] **B3** Context measurement for Claude Code sessions.
+- [ ] **B3** [#37](https://github.com/aaronhall/skills/issues/37) Context measurement for Claude Code sessions.
       `scripts/paseo-ctx-usage.py` only worked for pi agents on the same
       host, and is now deleted.
       **Follow-up (Aaron, 2026-12-16):** revisit after the baseline and
@@ -985,7 +994,7 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
       changes plugins can't make). *Left out for now (2026-12-17):* roles
       no longer subscribe to each other's turns, so only a lead and its
       helpers still use finish notices.
-- [ ] **B5** **Run files: size, location and context cost.** Its own
+- [ ] **B5** [#29](https://github.com/aaronhall/skills/issues/29) **Run files: size, location and context cost.** Its own
       session with Aaron (added 2026-12-16). Aaron noticed the wave state
       files have grown huge and suspects they feed the orchestrator's
       context growth. What A2 measured (`A2.md`, table rows 1 and 5): the
@@ -1025,13 +1034,13 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
 
 - [x] **C1** Script the mechanical steps found in A1 (spawn, brief, relay,
       sweep) so they're one call instead of many turns. *(Settled by R2.)*
-- [ ] **C2** Cut the cost of a new session getting oriented. *(Reworded
+- [ ] **C2** [#36](https://github.com/aaronhall/skills/issues/36) Cut the cost of a new session getting oriented. *(Reworded
       by Aaron, 2026-12-16; was "faster spin-ups".)* A1 found agents start
       in 1–3 s, so latency isn't the problem. But a new session costs about
       $1–2 to get oriented (A4), and v2 starts a new lead and a new reviewer
       every round (R5, R6), so that cost multiplies. The leads' notes file
       (R5) is the only thing aimed at it today.
-- [ ] **C3** Do workers and reviewers have the best tooling for their jobs?
+- [ ] **C3** [#35](https://github.com/aaronhall/skills/issues/35) Do workers and reviewers have the best tooling for their jobs?
 - [x] **C4** Candidate scripts from A1/A2/A5/A9, roughly by payoff:
       a heartbeat sweep that runs outside the model and wakes the
       orchestrator only on action, a `wave-state` CLI, a brief renderer plus
@@ -1041,7 +1050,7 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
 
 ## D. Usage limits, scheduling, and run control
 
-- [ ] **D1** Add `paseo usage` to the global agent instructions
+- [ ] **D1** *(Aaron is filing this one himself.)* Add `paseo usage` to the global agent instructions
       (`system-agents-md`) so every agent knows how to check subscription
       usage. Depends on A8.
 - [x] **D2** Record `paseo usage` at every `poll.py` sweep and write it to
@@ -1049,14 +1058,14 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
       gone. `poll.py` already reads usage every sweep, so this is only
       writing it out.)* **Built:** `poll.py` appends each new reading to
       `<slug>.usage.jsonl` (`log_usage`).
-- [ ] **D3** Alert the orchestrator when rate-limit usage reaches 95%.
-- [ ] **D4** Reliably pause and resume a whole orchestration, and individual
+- [ ] **D3** [#28](https://github.com/aaronhall/skills/issues/28) Alert the orchestrator when rate-limit usage reaches 95%.
+- [ ] **D4** [#28](https://github.com/aaronhall/skills/issues/28) Reliably pause and resume a whole orchestration, and individual
       tickets.
-- [ ] **D5** Schedule orchestrations (overnight limits may be better). Set up
+- [ ] **D5** [#38](https://github.com/aaronhall/skills/issues/38) Schedule orchestrations (overnight limits may be better). Set up
       the schedule with a weak model when Claude limits are capped: it does
       only mechanics, no important work.
-- [ ] **D6** Pre-flight: check system load and warn when it's high.
-- [ ] **D7** Make orchestrators resilient to network outages (probably a
+- [ ] **D6** [#39](https://github.com/aaronhall/skills/issues/39) Pre-flight: check system load and warn when it's high.
+- [ ] **D7** [#40](https://github.com/aaronhall/skills/issues/40) Make orchestrators resilient to network outages (probably a
       global `AGENTS.md` change, not this skill).
 
 ## E. Planning and ticket sizing
@@ -1067,7 +1076,7 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
       *(Settled by R3.)*
 - [x] **E2** A ticket-sizing review as pre-flight before any worker launches.
       *(Settled by R3.)*
-- [ ] **E3** Separate architecture reviews (before build, after build, or
+- [ ] **E3** [#34](https://github.com/aaronhall/skills/issues/34) Separate architecture reviews (before build, after build, or
       both?).
 - [x] **E4** Worker lifecycle: replace "never a fresh worker per round" with
       a rotation rule, and make a per-round notes file standard (A4).
@@ -1128,7 +1137,7 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
 - [x] **F2** Decompose work so DeepSeek does most of the implementation and
       Opus integrates and reviews. Research software-construction methods
       that fit this. *(Settled by R3 and R4.)*
-- [ ] **F3** Revisit the packages in `packages.md` (with A7 and F2).
+- [ ] **F3** [#31](https://github.com/aaronhall/skills/issues/31) Revisit the packages in `packages.md` (with A7 and F2).
       *(Aaron, 2026-12-15:)* Keep them, and expand and define them
       better. They were Aaron's single biggest time-saver: "Take a look at
       #50, package A @xhigh for every lane in wave 1. Go" was usually all he
@@ -1138,10 +1147,10 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
       packages fit with the scoper's binding model choices (R4). One
       option: a package maps roles to models, the scoper picks a role per
       subtask, and the package says which model fills it.
-- [ ] **F4** Fetch public benchmark results for a list of models Aaron
+- [x] **F4** *(Done, Aaron, 2026-12-18.)* Fetch public benchmark results for a list of models Aaron
       provides, as input to F1 alongside run data and Aaron's own
       experience. (Aaron, 2026-12-15.)
-- [ ] **F5** Try a "don't overthink" system prompt on DeepSeek roles.
+- [x] **F5** *(Done, Aaron, 2026-12-18.)* Try a "don't overthink" system prompt on DeepSeek roles.
       Source (Aaron, 2026-12-15):
       https://x.com/CK2084/status/2132928172266270733. A third-party
       benchmark of "DeepSeek-V4.1-Flash-1214" on 6 multi-turn agentic tasks
@@ -1164,10 +1173,10 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
 
 Aaron no longer reviews code himself, so review is the last line of defense.
 
-- [ ] **G1** Rework `reviewer.md` prompting (it hasn't had a deliberate pass).
+- [ ] **G1** (role reviews [#16](https://github.com/aaronhall/skills/issues/16)–[#25](https://github.com/aaronhall/skills/issues/25)) Rework `reviewer.md` prompting (it hasn't had a deliberate pass).
       *(Aaron, 2026-12-15:)* Widen to better prompts for every role,
       workers and reviewers first. Follow-up after the baseline.
-- [ ] **G2** For important tickets, multiple reviewers, each with a different
+- [ ] **G2** [#33](https://github.com/aaronhall/skills/issues/33) For important tickets, multiple reviewers, each with a different
       focus or persona. *(Aaron, 2026-12-15:)* An experiment plus research:
       do role-play reviewers (adversarial, architecture) find more than one
       generalist? Does focus really matter? Follow-up after the baseline.
@@ -1176,17 +1185,17 @@ Aaron no longer reviews code himself, so review is the last line of defense.
 - [x] **G4** Rebase review: the new flow was never exercised (A5). Decide
       whether to fold the rebase into the next review round when one is left,
       and make the pre-merge "When" rule unambiguous. *(Settled by R8.)*
-- [ ] **G5** Multiple reviewers split by lens (spec/acceptance, adversarial,
+- [ ] **G5** [#22](https://github.com/aaronhall/skills/issues/22) Multiple reviewers split by lens (spec/acceptance, adversarial,
       test adequacy by mutation), not by file (A7).
 - [ ] **G6** An attacker-side scout after each wave (A7: 4 P2s for $14).
       *(Aaron, 2026-12-16:)* Left out of v2 for now. The cobrowser run
       wasn't something Aaron set up. If it comes back, it needs a new name
       ("scout" now means the code-reading role).
-- [ ] **G7** A real Opus-versus-Sonnet A/B: twin blind r1 reviews on the same
+- [ ] **G7** [#32](https://github.com/aaronhall/skills/issues/32) A real Opus-versus-Sonnet A/B: twin blind r1 reviews on the same
       head for 3–4 tickets (A7).
-- [ ] **G8** Resolve the review-loop contradictions: reviewer reuse policy,
+- [ ] **G8** [#22](https://github.com/aaronhall/skills/issues/22) Resolve the review-loop contradictions: reviewer reuse policy,
       whether nits are re-reviewed on PASS, and `Contested` (A9).
-- [ ] **G9** **Reviewer review.** A longer session with a separate agent
+- [ ] **G9** [#22](https://github.com/aaronhall/skills/issues/22) **Reviewer review.** A longer session with a separate agent
       (Aaron, 2026-12-15). No longer blocks the rewrite (Aaron,
       2026-12-16); its decisions are applied to the rewritten role files.
       Covers:
@@ -1258,7 +1267,7 @@ Aaron no longer reviews code himself, so review is the last line of defense.
 
 ## J. Attribution in GitHub issues and docs
 
-- [ ] **J1** Authors always identify themselves by short Paseo session ID plus
+- [ ] **J1** [#41](https://github.com/aaronhall/skills/issues/41) Authors always identify themselves by short Paseo session ID plus
       a short model string. Is there a human-friendly encoding that agents can
       decode back to the full session later?
 
@@ -1266,7 +1275,7 @@ Aaron no longer reviews code himself, so review is the last line of defense.
 
 - [x] **K1** Rewrite with Opus, using A–J. First pass done 2026-12-16
       (see Status).
-- [ ] **K2** Concision pass. `orchestrator.md` is getting very large, and
+- [ ] **K2** (role reviews [#16](https://github.com/aaronhall/skills/issues/16)–[#25](https://github.com/aaronhall/skills/issues/25)) Concision pass. `orchestrator.md` is getting very large, and
       every line costs orchestrator context (B1).
 
 ## Housekeeping (decided 2026-12-16)
