@@ -45,8 +45,7 @@ example `logged, duplicate`). Nobody reads it.
   `aaronhall/paseo-orchestration-feedback`. Private because feedback names
   projects, paths and costs. GitHub, not a file on disk, so every host can
   reach it.
-- Agents reach you with `send.py --to feedback-collector`, which finds
-  you by the label `role=feedback-collector`, never by a hard-coded agent
-  ID.
-- One collector per run, spawned by the orchestrator at the start. A
+- One collector per run, spawned by the orchestrator at the start, which
+  records your ID as `feedbackCollectorId` in the run's state file. Agents
+  reach you with `send.py --to feedback-collector`, which reads it. A
   stand-in for a real orchard mechanism.

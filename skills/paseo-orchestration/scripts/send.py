@@ -14,41 +14,67 @@ Usage:
 Targets:
   orchestrator         the wave state file's `owner`
   merger               the wave state file's `mergerId`
-  feedback-collector   the one unarchived agent labelled role=feedback-collector
+  feedback-collector   the wave state file's `feedbackCollectorId`
   <agent ID>           a full agent UUID
 
-Kinds:
-  HANDOFF       finished work for the recipient (to the orchestrator, or a
-                lane to the merger, or a merge review to the merger)
-  NEEDS_HUMAN   only to the orchestrator
-  REPORT        a status line (the merger's CI results, wave merged)
-  QUESTION      the recipient answers with ANSWER; end your turn after sending
-  ANSWER        the reply to a QUESTION, to the agent that asked
-  RELAY         only from the orchestrator: Aaron's answer to a NEEDS_HUMAN
-  RETRY         only from the orchestrator: your last turn hit a provider
+Kinds, and who sends each to whom (any other pairing is refused):
+  HANDOFF       finished work: scoper, lead or reviewer -> orchestrator;
+                orchestrator (a lane) or merge reviewer -> merger
+  NEEDS_HUMAN   scoper, lead, reviewer or merger -> orchestrator
+  REPORT        a status line: merger -> orchestrator (CI results, wave
+                merged); orchestrator -> anyone (a test run's result line)
+  QUESTION      merger or merge reviewer -> lead, which replies with ANSWER;
+                end your turn after sending
+  ANSWER        lead -> the merger or merge reviewer that asked
+  RELAY         orchestrator -> anyone: Aaron's answer to a NEEDS_HUMAN
+  RETRY         orchestrator -> anyone: your last turn hit a provider
                 error; carry on where you stopped
-  FEEDBACK      only to the feedback collector, and the only kind it takes
+  FEEDBACK      anyone -> feedback collector, the only kind it takes
 
-A lead's own helpers (scout, implementer) don't use this for their results:
-the lead hears their final response. They may send FEEDBACK.
+Roles: the wave state file's `owner` is the orchestrator. Every other agent
+is known by its `role` label, which spawn_args.py sets. Scouts and
+implementers report to their spawner in their final response, so they send
+only FEEDBACK. An agent labelled orchestrator that isn't the owner is a
+retired one (a message would revive it): it neither sends nor receives.
+
+A message is at most 64 KiB of UTF-8 with no NUL bytes: send a long text's
+file path instead.
 
 stdout: one line saying what was sent and what to do next.
-Exit codes: 0 sent (or --dry-run printed), 2 bad input, 3 setup or state
-file unreadable, 5 Paseo failed or the recipient can't be found.
+Exit codes: 0 sent (or --dry-run printed), 2 bad input (a refused pairing
+included), 3 setup or state file unreadable, or this agent isn't one of
+the run's (neither the state's owner nor labelled with a role), 5 Paseo
+failed or the recipient can't be found.
 """
 import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
 KINDS = ("HANDOFF", "NEEDS_HUMAN", "REPORT", "QUESTION", "ANSWER", "RELAY", "RETRY", "FEEDBACK")
 HELPER_ROLES = ("scout", "implementer")
-STATE_TARGETS = {"orchestrator": "owner", "merger": "mergerId"}
+ROLES = ("orchestrator", "scoper", "lead", "reviewer", "merger", "merge-reviewer",
+         "feedback-collector", *HELPER_ROLES)
+# kind -> {sender role: recipient roles}. A pairing not listed is refused.
+ROUTES = {
+    "HANDOFF": {"scoper": ("orchestrator",), "lead": ("orchestrator",), "reviewer": ("orchestrator",),
+                "orchestrator": ("merger",), "merge-reviewer": ("merger",)},
+    "NEEDS_HUMAN": dict.fromkeys(("scoper", "lead", "reviewer", "merger"), ("orchestrator",)),
+    "REPORT": {"merger": ("orchestrator",), "orchestrator": ROLES},
+    "QUESTION": dict.fromkeys(("merger", "merge-reviewer"), ("lead",)),
+    "ANSWER": {"lead": ("merger", "merge-reviewer")},
+    "RELAY": {"orchestrator": ROLES},
+    "RETRY": {"orchestrator": ROLES},
+    "FEEDBACK": dict.fromkeys(ROLES, ("feedback-collector",)),
+}
+STATE_TARGETS = {"orchestrator": "owner", "merger": "mergerId", "feedback-collector": "feedbackCollectorId"}
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 SCRIPT = os.path.abspath(__file__)
 PASEO_TIMEOUT = 60
+MAX_MESSAGE = 64 * 1024  # bytes; Linux caps one argv string at 128 KiB
 
 
 class Refuse(Exception):
@@ -111,12 +137,6 @@ def resolve_target(to, state, agents):
         target = state.get(key)
         if not isinstance(target, str) or not target:
             raise SetupError(f"the wave state file has no `{key}`")
-    elif to == "feedback-collector":
-        live = [aid for aid, a in agents.items()
-                if a["labels"].get("role") == "feedback-collector" and not a["archived"]]
-        if len(live) != 1:
-            raise PaseoFailed(f"expected one live agent labelled role=feedback-collector, found {len(live)}")
-        return live[0]
     elif UUID.match(to):
         target = to
     else:
@@ -128,22 +148,32 @@ def resolve_target(to, state, agents):
     return target
 
 
-def check_rules(kind, to, sender, sender_role, owner):
-    if kind == "FEEDBACK" and to != "feedback-collector":
-        raise Refuse("FEEDBACK goes only to the feedback collector (--to feedback-collector)")
-    if to == "feedback-collector" and kind != "FEEDBACK":
-        raise Refuse("the feedback collector takes only FEEDBACK")
-    if kind == "NEEDS_HUMAN" and to != "orchestrator":
-        raise Refuse("NEEDS_HUMAN goes only to the orchestrator (--to orchestrator)")
-    if kind in ("RELAY", "RETRY") and sender != owner:
-        raise Refuse(f"only the orchestrator (the wave state's owner) sends {kind}")
+def role_of(aid, state, agents):
+    """The agent's role: the state's owner is the orchestrator, anyone else has a role label.
+    None for an agent that is neither, or a retired orchestrator."""
+    if aid == state.get("owner"):
+        return "orchestrator"
+    role = agents.get(aid, {}).get("labels", {}).get("role")
+    return role if role in ROLES and role != "orchestrator" else None
+
+
+def a_or_an(role):
+    return ("an " if role[0] in "aeiou" else "a ") + role
+
+
+def check_route(kind, sender_role, recipient_role):
     if sender_role in HELPER_ROLES and kind != "FEEDBACK":
-        raise Refuse(f"a {sender_role} reports to its lead in its final response; only FEEDBACK goes through here")
+        raise Refuse(f"{a_or_an(sender_role)} reports to its spawner in its final response; "
+                     "only FEEDBACK goes through here")
+    allowed = ROUTES[kind].get(sender_role)
+    if allowed is None:
+        raise Refuse(f"{a_or_an(sender_role)} doesn't send {kind}")
+    if recipient_role not in allowed:
+        raise Refuse(f"{kind} from {a_or_an(sender_role)} goes only to the {' or '.join(allowed)}, "
+                     f"not to the {recipient_role}")
 
 
-def compose(kind, body, sender, sender_labels, setup_path):
-    role = sender_labels.get("role") or "agent"
-    issue = sender_labels.get("issue")
+def compose(kind, body, sender, role, issue, setup_path, state_path):
     who = f"{role} (#{issue})" if issue else role
     head = f"[paseo-orchestration] {kind} from {who} `{sender}`"
     if kind == "RELAY":
@@ -152,9 +182,10 @@ def compose(kind, body, sender, sender_labels, setup_path):
         head += ": your last turn hit a provider error. Carry on where you stopped"
     parts = [head, body.strip()]
     if kind == "QUESTION":
+        cmd = shlex.join([SCRIPT, "--setup", setup_path, "--state", state_path, "--to", sender, "--kind", "ANSWER"])
         parts.append(
             "Answer only; change nothing because of this question. Reply with:\n"
-            f"`{SCRIPT} --setup {setup_path} --to {sender} --kind ANSWER --message '<answer>'`\n"
+            f"`{cmd} --message '<answer>'`\n"
             "then end your turn.")
     return "\n\n".join(parts)
 
@@ -177,10 +208,14 @@ def read_body(a):
             else:
                 with open(a.message_file, encoding="utf-8") as f:
                     body = f.read()
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             raise Refuse(f"can't read --message-file {a.message_file}: {exc}")
     if not body.strip():
         raise Refuse("the message is empty")
+    if "\0" in body:
+        raise Refuse("the message has a NUL byte")
+    if len(body.encode("utf-8", "replace")) > MAX_MESSAGE:
+        raise Refuse(f"the message is over {MAX_MESSAGE // 1024} KiB: send a file path instead")
     return body
 
 
@@ -205,15 +240,21 @@ def run(a):
     read_json(setup_path, "setup file")
     state_path = os.path.abspath(a.state or os.path.join(os.path.dirname(setup_path), "wave-state.json"))
     state = read_json(state_path, "state file")
-    owner = state.get("owner")
     body = read_body(a)
     agents = list_agents()
-    sender_labels = agents.get(sender, {}).get("labels", {})
-    check_rules(a.kind, a.to, sender, sender_labels.get("role"), owner)
+    sender_role = role_of(sender, state, agents)
+    if sender_role is None:
+        raise SetupError(f"you ({sender}) aren't one of this run's agents: neither the state file's `owner` "
+                         "nor labelled with a role (a retired orchestrator counts as neither)")
     target = resolve_target(a.to, state, agents)
     if target == sender:
         raise Refuse("that's you")
-    prompt = compose(a.kind, body, sender, sender_labels, setup_path)
+    recipient_role = a.to if a.to in STATE_TARGETS else role_of(target, state, agents)
+    if recipient_role is None:
+        raise Refuse(f"agent {target} isn't one of this run's agents (no role label, or a retired orchestrator)")
+    check_route(a.kind, sender_role, recipient_role)
+    issue = agents[sender]["labels"].get("issue") if sender in agents else None
+    prompt = compose(a.kind, body, sender, sender_role, issue, setup_path, state_path)
     # PASEO_AGENT_ID stays in the environment so Paseo names this agent as the
     # sender. `paseo send` never subscribes the sender to finish notices.
     argv = ["send", target, "--behavior", "queue", "--no-wait", "--prompt", prompt]
@@ -240,5 +281,5 @@ def main(argv=None):
         return 5
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover  (entry point; tests call main())
     sys.exit(main())
