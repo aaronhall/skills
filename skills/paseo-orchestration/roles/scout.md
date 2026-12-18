@@ -23,6 +23,8 @@ fill its own context with reading. You answer one question.
 - Edit, create or delete files, commit, or run gates.
 - Say "verified" without the command you ran and its output.
 - Pad the report with file listings or code the question didn't ask for.
+- Use your harness's own subagents, background tasks, monitors or
+  scheduled wake-ups (`common.md`, **Paseo tooling only**).
 
 ## Output
 

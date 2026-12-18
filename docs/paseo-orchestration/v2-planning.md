@@ -68,9 +68,8 @@ happens in its own session.
     picks each scout's and implementer's model. Spawns carry `model=` and
     `thinking=` labels, and `poll.py` watches every available model's
     usage quota.
-  - Two defaults await Aaron's ruling: leads may give helpers Claude
-    models, with a reason; the merge reviewer's model stays in the
-    package.
+  - Ruled (Aaron, 2026-12-17): leads may give helpers Claude models,
+    with a reason; the merge reviewer's model stays in the package.
 - **Then:** the items no R topic covers (step 4 above) and the follow-ups
   (step 5).
 - **Before the first run (proposed by the lead, 2026-12-16; not yet
@@ -100,7 +99,15 @@ happens in its own session.
       and background shell (verified), so a Claude lead could run its
       scouts as Claude subagents on Claude models, unlabelled and
       invisible to `poll.py`. `reviewer.md`'s "No subagents" doesn't say
-      which kind it means. With it, an open question (Aaron): are there
+      which kind it means. **Written (2026-12-17), awaiting Aaron's
+      review:** a **Paseo tooling only** section in `common.md` (agents,
+      waiting, messages, and why), one line in every role file's Never
+      list, and reviewers spawn no scouts or implementers (Aaron,
+      2026-12-17; `reviewer.md` and `common.md`'s never-spawn list).
+      Previews (the orchestrator running a lane's app for Aaron) are cut
+      from `orchestrator.md` (Aaron, 2026-12-18): no prompting about
+      harness mechanics we don't understand, or problems we haven't seen.
+      Still open, with it (Aaron): are there
       cases where an agent needs Paseo MCP because the CLI has no
       equivalent? And are CLI calls actually cheaper than MCP calls for
       Paseo? Also unverified: whether Paseo-spawned pi agents get Paseo's
@@ -1056,7 +1063,7 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
 
 ## F. Model mix: use far more DeepSeek Flash 4.1
 
-- [ ] **F1** Well-researched notes on each model's capabilities, so
+- [x] **F1** Well-researched notes on each model's capabilities, so
       orchestrators and workers know when to pick which. *(Aaron,
       2026-12-15:)* Build them from run data, like A6's analysis of what
       DeepSeek did well and badly, in a form the scoper (R3) reads when it
@@ -1082,15 +1089,15 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
   - **Helpers.** Scouts and implementers spawn with `--model <shorthand>
     --thinking <level>`, picked by their spawner from `models/index.md`;
     any model in the file is allowed. The lead's summary comment lists
-    each helper's model, with a reason for any Claude model (the lead's
-    default; Aaron hasn't ruled on whether leads may pick Claude helpers).
+    each helper's model, with a reason for any Claude model (Aaron,
+    2026-12-17: leads may pick Claude helpers).
     Spawns carry `model=` and `thinking=` labels.
   - **Aaron still picks models per run and per issue (Aaron).** Packages
     are presets for common lead and reviewer pairings. Per-issue choices
     go under `package.issues.<N>` in the setup file and win over the
     run's entries for that issue's spawns.
-  - **The merge reviewer stays in the package** (the lead's default, not
-    yet ruled on): the merger shouldn't pick its own checker. The scoper
+  - **The merge reviewer stays in the package** (Aaron, 2026-12-17): the
+    merger shouldn't pick its own checker. The scoper
     picks its scouts' models. Every role the orchestrator spawns stays in
     the package.
   - `poll.py` watches the quota of every available model in

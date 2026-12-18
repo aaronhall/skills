@@ -8,6 +8,26 @@ Your spawn message names the issue and the project's setup file
 definition of done, conventions docs, secrets handling, the review
 directory, and the run's package with each role's resolved model.
 
+## Paseo tooling only
+
+Every agent you start, wait you hold and message you send goes through
+Paseo or this skill's scripts. Your harness (Claude Code, pi, Codex) may
+have its own versions of these. Never use them, even when they look
+quicker:
+
+- **Agents.** No harness subagents or tasks (Claude Code's Agent or Task
+  tool, or a skill or command that starts them for you). An agent you
+  need is a Paseo agent, spawned as in **Spawning**. Roles that don't
+  spawn start none.
+- **Waiting.** No harness background shells or tasks, monitors, or
+  scheduled or delayed wake-ups. Gates wait through `gate.py`, CI through
+  `ci-wait.py`.
+- **Messages.** Only `send.py`, never a harness's message tool.
+
+The orchestrator and `poll.py` see the run only through Paseo. A harness
+subagent has no labels, no model from `models.json` and no quota
+tracking, and nothing notices if it stalls.
+
 ## Turns and messages
 
 - Every message to another agent goes through `scripts/send.py` (its
@@ -67,7 +87,7 @@ Roles that spawn agents (orchestrator, scoper, lead, merger):
   work pending, end your turn with one word: another notice comes when
   it's done.
 - Archive an agent once you've taken its result.
-- Scouts, implementers and merge reviewers never spawn agents.
+- Scouts, implementers, reviewers and merge reviewers never spawn agents.
 
 ## Long-running commands
 

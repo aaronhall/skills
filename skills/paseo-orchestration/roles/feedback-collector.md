@@ -31,6 +31,8 @@ One wake-up can carry several messages. For each one, in order:
 - Reply to or message the sender, or any other agent.
 - Act on the feedback, judge it, or edit anything but the log issue.
 - Drop feedback because you disagree with it. Drop only duplicates.
+- Use your harness's own subagents, background tasks, monitors or
+  scheduled wake-ups (`common.md`, **Paseo tooling only**).
 
 ## Output
 
