@@ -27,7 +27,7 @@ G9 (the reviewer review) was meant to block the rewrite. Aaron changed
 that on 2026-12-16: the first-pass rewrite goes ahead, and reviewer work
 happens in its own session.
 
-## Status and next steps (2026-12-17)
+## Status and next steps (2026-12-18)
 
 - **Decided:** R2–R5 and R7–R10 (R10 was added by Aaron). Decisions are
   recorded under each topic. **Deferred:** R1 (run state and handoffs;
@@ -51,7 +51,10 @@ happens in its own session.
 - **Scripts:** written, reviewed and live-checked (2026-12-16); see
   "Scripts for the scripts agent" below. The four hyphenated scripts were
   renamed to underscore names (PEP 8) on 2026-12-18: `ci_wait.py`,
-  `run_tests.py`, `spawn_args.py` and `tick_issue.py`.
+  `run_tests.py`, `spawn_args.py` and `tick_issue.py` (done by a DeepSeek
+  agent, reviewed clean by an Opus agent; tests now import the scripts
+  directly). `send.py` is at 90% line coverage, not 100% (missing its
+  error paths); that predates the rename.
 - **Models (2026-12-17; details under F1):**
   - A model usage guide for leads, built from the profiling research:
     `models/index.md` (rules, a picking table, costs) and a "when to use
@@ -116,8 +119,8 @@ happens in its own session.
       launching leads, and warns Aaron when they aren't. Spotting an
       issue that might need them changed is the scoper's job (it reads
       the issue; the orchestrator doesn't): it adds a `gates:` line to its
-      hand-off, which the orchestrator passes on. 100% line and branch coverage on both
-      scripts. Live-checked against the Paseo daemon (a real wake
+      hand-off, which the orchestrator passes on. 100% line and branch
+      coverage on both scripts. Live-checked against the Paseo daemon (a real wake
       delivered; an archived agent left alone). Reviewed by an
       independent Sonnet 5.5 agent; its findings were fixed: `stop`'s
       SIGKILL no longer kills the runner (the command has its own
@@ -255,7 +258,7 @@ settled, kept for its reasoning.
     the model has to make rather than its final response, which the
     harness guarantees. Unknown how often pi or DeepSeek models forget.
   - **Background scripts stay as they are (Aaron).** `poll.py`,
-    `ci-wait.py` and `run-tests.py` keep waking agents with an agentless
+    `ci_wait.py` and `run_tests.py` keep waking agents with an agentless
     `paseo send --behavior queue`; they aren't agent-to-agent messages.
   - **Done (`564058a`).** `spawn-args.py spawn` sets `notifyOnFinish`
     true only for scouts and implementers. `spawn-args.py handoff` prints
@@ -387,7 +390,8 @@ the files as well, as a TODO or plainly.
 **Done 2026-12-16** (committed on `v2`, `9e61081` to `05aad11`). Each script
 was written by its own Opus agent, reviewed by a second, independent Opus
 agent, fixed by its author, and wired into the role files by the lead.
-Every script has 100% line and branch coverage, and each was checked live
+Every script has 100% line and branch coverage (except `send.py`, at 90%;
+see Status), and each was checked live
 against the throwaway private repo `aaronhall/paseo-orch-scratch` and the
 real Paseo daemon (0.21.3). The setup-file fields they read are in
 `skills/paseo-orchestration/setup-schema.md` (a draft for B5).
@@ -915,7 +919,7 @@ prompt and into code.
       v2 keeps that goal with a gate-runner script (C4): it starts the suite
       in the background, and a wait command blocks for under 10 minutes per
       call, so the worker calls it repeatedly within one turn.
-      *(Superseded 2026-12-18: finish notices are gone, so `run-tests.py`
+      *(Superseded 2026-12-18: finish notices are gone, so `run_tests.py`
       wakes the agent instead and the agent ends its turn; see Status.)*
 - [x] **R10 Who writes briefs?** *(Added by Aaron, 2026-12-16.)* Under
       the blind-manager rule, the orchestrator may not write briefs at all.
