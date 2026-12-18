@@ -295,6 +295,26 @@ class Start(RunTestsTest):
         self.wait(run["id"])
         self.assertIn(os.path.realpath(self.wt) + "\n", slurp(run["log"]))
 
+    def test_records_the_commit_it_tested_and_whether_the_tree_was_dirty(self):
+        self.write_setup(fast="true")
+        git = ["git", "-C", self.wt, "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run(["git", "init", "-q", self.wt], check=True)
+        subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "c"], check=True)
+        head = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True).stdout.strip()
+        _, clean, _ = self.wait(self.start()["id"])
+        self.assertEqual((clean["head"], clean["dirty"]), (head, False))
+        with open(os.path.join(self.wt, "new.txt"), "w") as f:
+            f.write("untracked\n")
+        _, dirty, _ = self.wait(self.start()["id"])
+        self.assertEqual((dirty["head"], dirty["dirty"]), (head, True))
+
+    def test_no_commit_is_recorded_outside_git(self):
+        self.write_setup(fast="true")
+        _, data, _ = self.wait(self.start()["id"])
+        self.assertNotIn("head", data)
+        self.assertNotIn("dirty", data)
+
     def test_worktree_errors_exit_2(self):
         self.write_setup(fast="true")
         code, _, err = self.run_main("start", "--setup", self.setup_path, "--lane", "7",
@@ -360,9 +380,10 @@ class Start(RunTestsTest):
         real_popen = subprocess.Popen
         seen = []
 
-        def spy(*args, **kwargs):
-            seen.append(kwargs.get("cwd"))
-            return real_popen(*args, **kwargs)
+        def spy(argv, *args, **kwargs):
+            if "_supervise" in argv:  # not the git calls that record the worktree's commit
+                seen.append(kwargs.get("cwd"))
+            return real_popen(argv, *args, **kwargs)
 
         with mock.patch.object(rt.subprocess, "Popen", spy):
             run = self.start()

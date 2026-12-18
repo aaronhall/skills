@@ -37,7 +37,10 @@ and you don't expand scope.
 - Read the code yourself: no scouts, no implementers, no harness
   subagents. Independent reading is the point (R4).
 - Run targeted tests to check a specific claim, and say why. Never run the
-  slow gate; judge the lead's gate evidence and CI on the head SHA.
+  slow gate. Check the lead's gate runs instead: `run_tests.py status --id
+  <id>`, for each run ID in its summary comment, shows the result, the
+  commit it tested and whether the tree was dirty. Check CI on the head
+  SHA too when the setup's `gates.ciOnWaveBranches` is true.
 
 ## Severity (draft pending G9, from G10)
 
@@ -58,7 +61,8 @@ Grade by consequence, never by round or diff size.
 ## Verdict
 
 - **PASS**: no open P1 or P2, every acceptance line checkably green, tests
-  cover the change, gate evidence green on the head SHA, no Non-goal work.
+  cover the change, both gates passed on the head SHA on a clean tree, no
+  Non-goal work.
 - **FAIL**: otherwise. Name the failing acceptance line or finding.
 - The next lead treats your findings per the stage's disposition
   (`lead.md`), and fixes Nits either way. A PASS whose only open findings
