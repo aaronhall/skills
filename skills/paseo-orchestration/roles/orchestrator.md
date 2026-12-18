@@ -51,8 +51,11 @@ wave into the base is his.
    same way. A model he names that isn't in `models/models.json` can't be
    spawned: tell him, and never pick an equivalent yourself. Scouts and
    implementers aren't in the table; whoever spawns them picks.
-4. **Feedback collector.** If no agent labelled `role=feedback-collector`
-   is running, spawn one.
+4. **Feedback collector.** Create the state file (**State**) if it's
+   missing, with `owner` set to your agent ID. If its
+   `feedbackCollectorId` isn't a live agent, spawn a collector and record
+   its ID there: `send.py --to feedback-collector` reads it, so each
+   run's feedback reaches its own collector.
 
 Setup items, saved in `.pi/paseo-orchestration/setup.json`. Propose a default when the repo
 makes one obvious (README, `AGENTS.md`, CI config), but a guess isn't
@@ -187,8 +190,8 @@ memory, check both against Paseo and git. Once verified, the file wins.
 
 ```json
 {
-  "owner": "<your agent ID>", "wave": "", "waveBranch": "", "mergerId": "",
-  "waveMerged": false,
+  "owner": "<your agent ID>", "feedbackCollectorId": "",
+  "wave": "", "waveBranch": "", "mergerId": "", "waveMerged": false,
   "humanRulings": [],
   "lanes": {
     "<N>": { "workspaceId": "", "worktree": "", "branch": "",
@@ -202,9 +205,10 @@ memory, check both against Paseo and git. Once verified, the file wins.
 
 `status` is one of `scoping`, `building`, `in-review`, `nits` (a lead
 fixing Nits after the last PASS, with no review after), `parked`
-(waiting on Aaron) and `handed-off` (to the merger). `poll.py` reads
-`owner`, `mergerId`, `waveMerged`, and each lane's `status`, `round`,
-`worktree` and `agents`. TODO (Aaron, R1): a CLI for typed state edits.
+(waiting on Aaron) and `handed-off` (to the merger). `send.py` reads
+`owner`, `mergerId` and `feedbackCollectorId`. `poll.py` reads `owner`,
+`mergerId`, `waveMerged`, and each lane's `status`, `round`, `worktree`
+and `agents`. TODO (Aaron, R1): a CLI for typed state edits.
 
 ## Watching
 

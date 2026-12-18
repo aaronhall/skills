@@ -14,7 +14,7 @@ Usage:
 Targets:
   orchestrator         the wave state file's `owner`
   merger               the wave state file's `mergerId`
-  feedback-collector   the one unarchived agent labelled role=feedback-collector
+  feedback-collector   the wave state file's `feedbackCollectorId`
   <agent ID>           a full agent UUID
 
 Kinds:
@@ -45,7 +45,7 @@ import sys
 
 KINDS = ("HANDOFF", "NEEDS_HUMAN", "REPORT", "QUESTION", "ANSWER", "RELAY", "RETRY", "FEEDBACK")
 HELPER_ROLES = ("scout", "implementer")
-STATE_TARGETS = {"orchestrator": "owner", "merger": "mergerId"}
+STATE_TARGETS = {"orchestrator": "owner", "merger": "mergerId", "feedback-collector": "feedbackCollectorId"}
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 SCRIPT = os.path.abspath(__file__)
 PASEO_TIMEOUT = 60
@@ -111,12 +111,6 @@ def resolve_target(to, state, agents):
         target = state.get(key)
         if not isinstance(target, str) or not target:
             raise SetupError(f"the wave state file has no `{key}`")
-    elif to == "feedback-collector":
-        live = [aid for aid, a in agents.items()
-                if a["labels"].get("role") == "feedback-collector" and not a["archived"]]
-        if len(live) != 1:
-            raise PaseoFailed(f"expected one live agent labelled role=feedback-collector, found {len(live)}")
-        return live[0]
     elif UUID.match(to):
         target = to
     else:

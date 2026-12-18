@@ -44,7 +44,7 @@ class SendTest(unittest.TestCase):
         with open(self.setup, "w") as f:
             json.dump({"repo": {}}, f)
         with open(os.path.join(self.dir, "wave-state.json"), "w") as f:
-            json.dump({"owner": ORCH, "mergerId": MERGER}, f)
+            json.dump({"owner": ORCH, "mergerId": MERGER, "feedbackCollectorId": FEEDBACK}, f)
         self.agents = list(AGENTS)
         self.calls = []
 
@@ -124,16 +124,19 @@ class SendTest(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertIn("mergerId", err)
 
-    def test_feedback_collector_by_label_skips_archived(self):
+    def test_feedback_collector_from_the_wave_state(self):
+        # Another run's live collector on the same host doesn't get in the way (#6).
+        self.agents.append(row("fbfbfbfb-9999-2222-3333-444455556666", "feedback-collector"))
         code, _, _ = self.run_send("--to", "feedback-collector", "--kind", "FEEDBACK", "--message", "x")
         self.assertEqual(code, 0)
         self.assertEqual(self.sent()[0][1], FEEDBACK)
 
-    def test_two_live_feedback_collectors_refused(self):
-        self.agents.append(row("fbfbfbfb-9999-2222-3333-444455556666", "feedback-collector"))
+    def test_no_feedback_collector_recorded(self):
+        with open(os.path.join(self.dir, "wave-state.json"), "w") as f:
+            json.dump({"owner": ORCH}, f)
         code, _, err = self.run_send("--to", "feedback-collector", "--kind", "FEEDBACK", "--message", "x")
-        self.assertEqual(code, 5)
-        self.assertIn("found 2", err)
+        self.assertEqual(code, 3)
+        self.assertIn("feedbackCollectorId", err)
 
     def test_unknown_or_archived_target(self):
         code, _, err = self.run_send("--to", "11111111-1111-2222-3333-444455556666", "--kind", "ANSWER",
