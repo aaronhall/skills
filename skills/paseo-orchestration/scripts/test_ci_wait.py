@@ -625,55 +625,103 @@ class GitHubWrapper(unittest.TestCase):
 
 # ------------------------------------------------------------------- wake
 
+LIVE = proc(stdout=json.dumps({"Id": "a", "Archived": False}))
+
+
 class Wake(unittest.TestCase):
-    def runner(self, *results, then=None):
+    def runner(self, *sends, then=None, inspect=None):
+        """Fake `paseo`: inspect answers from `inspect` (a live agent by default), send from `sends`
+        in order, then `then`."""
         calls = []
-        results = list(results)
+        sends = list(sends)
+        inspects = list(inspect or [])
 
         def fake(argv, **kwargs):
             calls.append((argv, kwargs))
-            r = results.pop(0) if results else then
+            if argv[1] == "inspect":
+                r = inspects.pop(0) if inspects else LIVE
+            else:
+                r = sends.pop(0) if sends else then
             if isinstance(r, BaseException):
                 raise r
             return r
         return fake, calls
 
+    def sends(self, calls):
+        return [c for c in calls if c[0][1] == "send"]
+
     def test_sends_one_queued_no_wait_message_without_the_callers_agent_id(self):
         fake, calls = self.runner(proc())
         lines, sleeps = [], []
         with mock.patch.dict(os.environ, {"PASEO_AGENT_ID": "self-id"}):
-            self.assertTrue(cw.send_wake("agent-1", "ci_wait: hi", lines.append, sleeps.append, runner=fake))
-        argv, kwargs = calls[0]
-        self.assertEqual(argv, ["paseo", "send", "agent-1", "--behavior", "queue", "--no-wait", "--prompt", "ci_wait: hi"])
-        self.assertNotIn("PASEO_AGENT_ID", kwargs["env"])
+            self.assertEqual(cw.send_wake("agent-1", "ci_wait: hi", lines.append, sleeps.append, runner=fake),
+                             ("delivered", None))
+        self.assertEqual([argv for argv, _ in calls],
+                         [["paseo", "inspect", "agent-1", "--json"],
+                          ["paseo", "send", "agent-1", "--behavior", "queue", "--no-wait", "--prompt", "ci_wait: hi"]])
+        self.assertTrue(all("PASEO_AGENT_ID" not in kwargs["env"] for _, kwargs in calls))
         self.assertEqual(sleeps, [])
         self.assertEqual(lines, ["woke agent-1 (attempt 1)"])
 
     def test_retries_with_backoff_then_succeeds(self):
         fake, calls = self.runner(proc(stderr="daemon down", rc=1), OSError("boom"), proc())
         lines, sleeps = [], []
-        self.assertTrue(cw.send_wake("a", "m", lines.append, sleeps.append, runner=fake))
+        self.assertEqual(cw.send_wake("a", "m", lines.append, sleeps.append, runner=fake), ("delivered", None))
         self.assertEqual(sleeps, [5, 20])
-        self.assertEqual(lines[:2], ["paseo send attempt 1 failed: daemon down", "paseo send attempt 2 failed: boom"])
+        self.assertEqual(lines[:2], ["wake attempt 1 failed: paseo send: daemon down",
+                                     "wake attempt 2 failed: paseo send: boom"])
 
     def test_keeps_retrying_every_five_minutes_until_the_timeout(self):
         """Finding 4: a daemon down for an hour must not lose the wake."""
         fake, calls = self.runner(proc(rc=3), proc(stdout="nope", rc=1), subprocess.TimeoutExpired("paseo", 60),
                                   then=proc(rc=1))
         lines, sleeps = [], []
-        self.assertFalse(cw.send_wake("a", "m", lines.append, sleeps.append, give_up_after=7200, runner=fake))
+        outcome, error = cw.send_wake("a", "m", lines.append, sleeps.append, give_up_after=7200, runner=fake)
+        self.assertEqual((outcome, error), ("failed", "paseo send: exit 1"))
         self.assertEqual(sleeps[:4], [5, 20, 60, 300])
         self.assertEqual(set(sleeps[3:]), {300})
         self.assertLessEqual(sum(sleeps), 7200)
         self.assertGreater(sum(sleeps) + 300, 7200)
-        self.assertEqual(len(lines), len(calls))
-        self.assertEqual(lines[0], "paseo send attempt 1 failed: exit 3")
-        self.assertEqual(lines[1], "paseo send attempt 2 failed: nope")
+        self.assertEqual(len(lines), len(self.sends(calls)))
+        self.assertEqual(lines[0], "wake attempt 1 failed: paseo send: exit 3")
+        self.assertEqual(lines[1], "wake attempt 2 failed: paseo send: nope")
 
     def test_a_late_success_after_many_failures_is_delivered(self):
         fake, calls = self.runner(*[proc(rc=1)] * 12, then=proc())
-        self.assertTrue(cw.send_wake("a", "m", lambda line: None, lambda s: None, give_up_after=7200, runner=fake))
-        self.assertEqual(len(calls), 13)
+        self.assertEqual(cw.send_wake("a", "m", lambda line: None, lambda s: None, give_up_after=7200, runner=fake),
+                         ("delivered", None))
+        self.assertEqual(len(self.sends(calls)), 13)
+
+    def test_never_messages_an_archived_or_gone_agent(self):
+        """Issue #12: a message to an archived agent unarchives and wakes it."""
+        archived = proc(stdout=json.dumps({"Id": "a", "Archived": True}))
+        gone = proc(stderr='{"error":{"code":"AGENT_NOT_FOUND","message":"Agent not found: a"}}', rc=1)
+        for answer, why in ((archived, "the agent is archived, and a message would revive it"),
+                            (gone, "the agent isn't in Paseo any more")):
+            with self.subTest(why=why):
+                fake, calls = self.runner(proc(), inspect=[answer])
+                lines = []
+                self.assertEqual(cw.send_wake("a", "m", lines.append, lambda s: None, runner=fake), ("skipped", why))
+                self.assertEqual(self.sends(calls), [])
+                self.assertEqual(lines, [f"not waking a: {why}"])
+
+    def test_archived_between_attempts_stops_the_retries(self):
+        archived = proc(stdout=json.dumps({"Archived": True}))
+        fake, calls = self.runner(proc(rc=1), proc(), inspect=[LIVE, archived])
+        outcome, _ = cw.send_wake("a", "m", lambda line: None, lambda s: None, runner=fake)
+        self.assertEqual(outcome, "skipped")
+        self.assertEqual(len(self.sends(calls)), 1)
+
+    def test_an_inspect_failure_is_a_failed_attempt_and_retried(self):
+        fake, calls = self.runner(proc(), inspect=[proc(stderr="daemon down", rc=1), proc(stdout="not json"),
+                                                   proc(stdout="[]"), OSError("no paseo")])
+        lines = []
+        self.assertEqual(cw.send_wake("a", "m", lines.append, lambda s: None, runner=fake), ("delivered", None))
+        self.assertEqual(lines, ["wake attempt 1 failed: paseo inspect: daemon down",
+                                 "wake attempt 2 failed: paseo inspect: bad JSON",
+                                 "wake attempt 3 failed: paseo inspect: expected a JSON object",
+                                 "wake attempt 4 failed: paseo inspect: no paseo",
+                                 "woke a (attempt 5)"])
 
     def test_short_timeouts_still_get_the_first_retries(self):
         self.assertEqual(cw.wake_delays(1), [0, 5, 20, 60])
@@ -934,7 +982,7 @@ class RunWatch(TempDirTest):
                                                 "config": config, "createdAt": cw.iso(T0), "status": "starting",
                                                 "pid": None})
 
-    def run_watch(self, steps, wake_ok=True, foreground=False, head=SHA, api=None, wake_fn=None, **state_kw):
+    def run_watch(self, steps, wake_ok=("delivered", None), foreground=False, head=SHA, api=None, wake_fn=None, **state_kw):
         state = self.make_state(**state_kw)
         clock = Clock()
         api = api or FakeApi(steps, head=head)
@@ -965,6 +1013,7 @@ class RunWatch(TempDirTest):
         self.assertEqual([s[:3] for s in sent], [("agent-1", message, 7200)])
         self.assertEqual((state["status"], state["result"], state["message"], state["delivered"]),
                          ("done", "green", message, True))
+        self.assertNotIn("skipped", state)
         self.assertEqual((state["pid"], state["pidStart"]), (os.getpid(), cw.proc_start(os.getpid())))
         self.assertIn("lastPoll", state)
         self.assertIn("watching o/r PR #7", log)
@@ -1005,8 +1054,16 @@ class RunWatch(TempDirTest):
                 self.assertNotIn("PR head", sent[0][1])
                 self.assertIn(f"couldn't read the PR head: {exc}", log)
 
+    def test_skipped_wake_exits_7_and_records_why(self):
+        """Issue #12: the merger was archived (or deleted) while CI ran."""
+        code, state, _, log, _ = self.run_watch([GREEN], wake_ok=("skipped", "the agent is archived"))
+        self.assertEqual(code, 7)
+        self.assertEqual((state["status"], state["delivered"], state["skipped"]),
+                         ("done", False, "the agent is archived"))
+        self.assertNotIn("NOT woken", log)
+
     def test_undelivered_wake_exits_7_and_says_so_in_log_and_state(self):
-        code, state, _, log, _ = self.run_watch([GREEN], wake_ok=False)
+        code, state, _, log, _ = self.run_watch([GREEN], wake_ok=("failed", "paseo send: exit 1"))
         self.assertEqual(code, 7)
         self.assertEqual((state["status"], state["delivered"]), ("done", False))
         self.assertIn("the agent was NOT woken", log)
@@ -1046,7 +1103,7 @@ class RunWatch(TempDirTest):
 
         def term_then_deliver(agent, message, log, sleep, give_up_after):
             os.kill(os.getpid(), signal.SIGTERM)
-            return True
+            return "delivered", None
         code, state, _, _, _ = self.run_watch([GREEN], wake_fn=term_then_deliver)
         self.assertEqual((code, state["status"], state["delivered"]), (0, "done", True))
 
@@ -1068,13 +1125,13 @@ class RunWatch(TempDirTest):
         clock, sent = Clock(), []
         with contextlib.redirect_stderr(io.StringIO()):
             code = cw.run_watch(state["statePath"], False, FakeApi([GREEN]), clock, clock.sleep,
-                                lambda *a: sent.append(a[1]) or True, io.StringIO())
+                                lambda *a: sent.append(a[1]) or ("delivered", None), io.StringIO())
         self.assertEqual(code, 0)
         self.assertEqual(len(sent), 1)
 
     def test_default_api_is_the_real_github_wrapper_and_default_wake_is_paseo(self):
         state = self.make_state()
-        with mock.patch.object(cw, "GitHub") as gh_cls, mock.patch.object(cw, "send_wake", return_value=True) as w, \
+        with mock.patch.object(cw, "GitHub") as gh_cls, mock.patch.object(cw, "send_wake", return_value=("delivered", None)) as w, \
                 contextlib.redirect_stderr(io.StringIO()):
             gh_cls.return_value = FakeApi([GREEN])
             clock = Clock()
@@ -1108,8 +1165,11 @@ sys.exit(1)
 
 FAKE_PASEO = r'''
 import json, os, sys
-with open(os.environ["FAKE_RECORD"] + ".paseo", "a") as fh:
+kind = "inspect" if sys.argv[1] == "inspect" else "paseo"
+with open(os.environ["FAKE_RECORD"] + "." + kind, "a") as fh:
     fh.write(json.dumps({"argv": sys.argv[1:], "agentEnv": os.environ.get("PASEO_AGENT_ID")}) + "\n")
+if kind == "inspect":
+    print(json.dumps({"Id": sys.argv[2], "Archived": False}))
 '''
 
 
@@ -1167,6 +1227,7 @@ class EndToEnd(TempDirTest):
         self.assertEqual(wakes[0]["argv"], ["send", "merger-1", "--behavior", "queue", "--no-wait", "--prompt",
                                             f"ci_wait: o/r PR #7 {SHA}: green (1 check)"])
         self.assertIsNone(wakes[0]["agentEnv"])
+        self.assertEqual([r["argv"] for r in self.recorded("inspect")], [["inspect", "merger-1", "--json"]])
         while self.states()[0].get("status") != "done" and time.monotonic() < deadline:
             time.sleep(0.05)
         state = self.states()[0]

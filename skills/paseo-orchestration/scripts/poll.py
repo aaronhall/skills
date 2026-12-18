@@ -34,7 +34,8 @@ done, closed, abandoned, archived). Its current agents are those of the
 lane's `round` (else the highest round listed), plus the scoper while the
 lane is `scoping`. A lane's change time is the state file's mtime when the
 watcher sees its entry change (or first sees it). Findings, each sent once
-and again only when its facts change:
+and again only when its facts change (or when a send timed out: it may have
+got through and is resent, which roles/common.md says to ignore):
   - A current agent that errored: at once, once per error, even one older
     than the lane's last change (a lead erroring on its first turn, before
     its lane entry is written). One that is idle or closed, newer than the
