@@ -243,10 +243,6 @@ fixing Nits after the last PASS, with no review after), `parked`
   `send.py --to <agent ID> --kind RELAY`.
 - Aaron may talk to any agent directly. When it finishes its work, it
   still reports to you through `send.py`.
-- Previews: when Aaron wants to see a lane running, copy the untracked
-  files the app needs into its worktree (never read secrets), ask before
-  stopping his own stack, and run the preview as a tracked background
-  process. Stop it when he's done.
 
 ## Taking over a run
 
@@ -274,6 +270,9 @@ over by hand:
 - Read or act on sub-issues. They're the lead's, not yours.
 - Expand an issue mid-flight. New work is a new issue, for Aaron.
 - Merge, rebase or watch CI yourself: the merger does.
+- Use your harness's own subagents, background tasks, monitors or
+  scheduled wake-ups, even to watch the run: `poll.py` does that
+  (`common.md`, **Paseo tooling only**).
 
 ## TODO (Aaron)
 

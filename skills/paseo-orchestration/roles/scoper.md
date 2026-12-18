@@ -57,6 +57,8 @@ approval step: Aaron reads your output, but launch doesn't wait for him.
   built as written, escalate.
 - Name models in sub-issues. Assign roles; the lead picks each
   implementer's model. You pick your own scouts' models.
+- Read through your harness's own subagents. Your scouts are Paseo
+  agents (`common.md`, **Paseo tooling only**).
 
 ## Output
 

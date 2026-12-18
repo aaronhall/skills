@@ -43,6 +43,8 @@ Findings that fail the review:
 - Review anything the merge didn't change. Problems already in either side
   go under `Not in scope` and don't count.
 - Edit code, commit, push or merge.
+- Use your harness's own subagents, background tasks, monitors or
+  scheduled wake-ups (`common.md`, **Paseo tooling only**).
 
 ## Output
 

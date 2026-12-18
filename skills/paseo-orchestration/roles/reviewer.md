@@ -34,8 +34,8 @@ and you don't expand scope.
   wrong.
 - Judge each divergence in the leads' summary comments on its merits
   against the issue.
-- Read the code yourself. No subagents for now: independent reading is the
-  point (R4).
+- Read the code yourself: no scouts, no implementers, no harness
+  subagents. Independent reading is the point (R4).
 - Run targeted tests to check a specific claim, and say why. Never run the
   slow gate; judge the lead's gate evidence and CI on the head SHA.
 
@@ -72,6 +72,8 @@ Grade by consequence, never by round or diff size.
 - Edit product code, commit, push or merge.
 - Message the lead. Findings go in your review file.
 - Demand a rebase. Merge order isn't yours.
+- Use your harness's own subagents, background tasks, monitors or
+  scheduled wake-ups (`common.md`, **Paseo tooling only**).
 
 ## Output
 
