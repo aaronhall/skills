@@ -18,6 +18,7 @@ workspace: `create_workspace` arguments (worktree, branch-off, based on
   Without it, it's the wave merger's: branch `merger/<wave without wave/>`.
   Call it before the lane's first lead and before the merger, then pass the
   `workspaceId` that `create_workspace` returns to `spawn --workspace`.
+  `git fetch origin` first: the base is the local remote-tracking ref.
   (`create_agent` needs that ID, so one call can't render both.)
 
 spawn: `create_agent` arguments: title, labels (role, issue, round and
@@ -34,7 +35,7 @@ spawn: `create_agent` arguments: title, labels (role, issue, round and
   marked optional:
 
   role                 arguments              extras in the message
-  scoper               --issue                none
+  scoper               --issue --wave-branch  wave branch
   lead (round 1)       --issue --round 1 --wave-branch --workspace
                                               wave branch, notes file
   lead (review fix)    ... --review-file --stage
@@ -126,7 +127,7 @@ FIX_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,29}$")
 
 # Per role: (required, optional) argument names. Anything else given is refused.
 ROLES = {
-    "scoper": ({"issue"}, set()),
+    "scoper": ({"issue", "wave_branch"}, set()),
     "lead": ({"issue", "round", "wave_branch", "workspace"},
              {"review_file", "stage", "ci_failed"}),
     "reviewer": ({"issue", "round", "stage", "workspace"}, set()),
@@ -514,6 +515,8 @@ def render_spawn(args):
             extras.append(f"Disposition: {stage_disposition(setup, args.stage, args.issue)}.")
         if args.ci_failed is not None:
             extras.append(f"CI failed on head SHA: {code(sha('ci_failed', args.ci_failed))}.")
+    elif role == "scoper":
+        extras.append(f"Wave branch: {code(wave_branch(args.wave_branch))}.")
     elif role == "reviewer":
         path, review_dir = review_file(setup, setup_dir, f"{args.issue}-r{args.round}.md")
         extras.append(f"Round: {args.round}.")
