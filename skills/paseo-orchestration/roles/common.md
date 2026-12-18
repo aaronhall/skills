@@ -88,7 +88,10 @@ Roles that spawn agents (orchestrator, scoper, lead, merger):
   notice wakes you with its final response. If a notice says it still has
   work pending, end your turn with one word: another notice comes when
   it's done.
-- Archive an agent once you've taken its result.
+- Archive an agent once you've taken its result, unless another agent may
+  still message it: `send.py` refuses archived recipients. Leads stay
+  unarchived until their wave is merged, since the merger and merge
+  reviewers may question them (`orchestrator.md`, **Merging**).
 - Scouts, implementers, reviewers and merge reviewers never spawn agents.
 
 ## Long-running commands
