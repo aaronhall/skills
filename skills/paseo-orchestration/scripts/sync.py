@@ -73,8 +73,9 @@ Output: one JSON object on stdout, always, with these fields:
   rebase_command / merge_command
                 the command to redo this sync by hand after a conflict,
                 matching `method` (the other is null)
-  push_command  after a sync that changed the head: the exact push, with a
-                lease on the old head
+  push_command  after a sync that changed the head, or a conflict (for
+                after you redo it by hand): the exact push, with a lease on
+                the old head
   landed        the landed-side context, for the merger and merge reviewer:
     prs           each first-parent change on the base since the old base,
                   oldest first: {"pr", "title", "issues", "commits",
@@ -719,11 +720,12 @@ def sync(args, report, st):
     repo, repo_error = repo_name(wt, st["setup"])
     report["landed"] = landed_context(wt, old_base, old_head, target, repo, repo_error, base_branch)
     ctx = dict(st, old_base=old_base, target=target)
+    push = f"git push --force-with-lease={branch}:{old_head} origin HEAD:{branch}"
     try:
         sync_attempt(wt, method, ctx, report)
         new_head = check_result(wt, ctx, report)
     except Conflict:
-        report["kind"] = "conflict"
+        report.update(kind="conflict", push_command=push)
         return 1
     except BaseException as e:  # git failure, crash or Ctrl-C mid-sync: undo our attempt
         if isinstance(e, GitFailed) and not e.restored:
@@ -731,8 +733,7 @@ def sync(args, report, st):
         what = str(e) if isinstance(e, GitFailed) else f"{type(e).__name__}: {e}"
         left = undo(wt, old_head, st["ref"])
         raise GitFailed(what + (f"; left: {'; '.join(left)}" if left else ""), not left)
-    report.update(new_head=new_head, kind="resolved" if report["resolved"] else "clean",
-                  push_command=f"git push --force-with-lease={branch}:{old_head} origin HEAD:{branch}")
+    report.update(new_head=new_head, kind="resolved" if report["resolved"] else "clean", push_command=push)
     return 0
 
 

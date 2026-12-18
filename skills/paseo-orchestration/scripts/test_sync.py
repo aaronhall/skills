@@ -288,7 +288,9 @@ class GitCase(unittest.TestCase):
         self.assertEqual([c["file"] for c in report["conflicted"]], [file])
         self.assertIn(reason_part, report["conflicted"][0]["reason"])
         self.assertIsNone(report["new_head"])
-        self.assertIsNone(report["push_command"])
+        # The push for after the merger redoes the sync by hand, leased on the old head.
+        self.assertRegex(report["push_command"],
+                         rf"^git push --force-with-lease=\S+:{old_head} origin HEAD:\S+$")
         self.assertRestored(old_head)
 
     def patch_git(self, hook):
@@ -438,6 +440,20 @@ class LinkedWorktrees(GitCase):
         self.land({"src/app.py": APP.replace("1", "2")}, "Change (#2)")
         code, r = self.run_sync("--branch", LANE)
         self.assertConflict(r, code, old, "src/app.py", "allowlist")
+
+    def test_conflict_redone_by_hand_pushes_with_the_reports_push_command(self):
+        self.lane({"src/app.py": APP.replace("1", "5")})
+        old = self.linked_worktrees()
+        self.land({"src/app.py": APP.replace("1", "2")}, "Change (#2)")
+        code, r = self.run_sync("--branch", LANE)
+        self.assertConflict(r, code, old, "src/app.py", "allowlist")
+        subprocess.run(r["rebase_command"], shell=True, cwd=self.wt, capture_output=True)
+        with open(os.path.join(self.wt, "src/app.py"), "w", encoding="utf-8") as f:
+            f.write(APP.replace("1", "7"))
+        sh(self.wt, "add", "src/app.py")
+        sh(self.wt, "-c", "core.editor=true", "rebase", "--continue")
+        subprocess.run(r["push_command"], shell=True, cwd=self.wt, check=True, capture_output=True)
+        self.assertEqual(sh(self.seed, "rev-parse", LANE).stdout.strip(), self.head())
 
     def test_detached_needs_branch(self):
         self.linked_worktrees()
