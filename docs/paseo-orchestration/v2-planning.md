@@ -27,7 +27,7 @@ G9 (the reviewer review) was meant to block the rewrite. Aaron changed
 that on 2026-12-16: the first-pass rewrite goes ahead, and reviewer work
 happens in its own session.
 
-## Status and next steps (2026-12-16)
+## Status and next steps (2026-12-17)
 
 - **Decided:** R2–R5 and R7–R10 (R10 was added by Aaron). Decisions are
   recorded under each topic. **Deferred:** R1 (run state and handoffs;
@@ -39,7 +39,8 @@ happens in its own session.
   what installs. We're now polishing and updating it. The v2 skill is in
   `skills/paseo-orchestration/`: `SKILL.md` (entry point and file index),
   `roles/` (one **role file** per role, plus `common.md` for the rules
-  every role shares), `packages.md`, `models.md`, and `scripts/`. The v1
+  every role shares), `packages.md`, `models/` (`index.md`, one file per
+  model, and `models.json`), and `scripts/`. The v1
   `orchestrator.md`, `worker.md` and `reviewer.md` are deleted (they're in
   git history at `abf8c6f`). `roles/orchestrator.md` got the full cleanup:
   about a third of v1's size. The other role files were only brought in
@@ -49,11 +50,28 @@ happens in its own session.
   and context cost (B5, which includes where the setup file lives).
 - **Scripts:** written, reviewed and live-checked (2026-12-16); see
   "Scripts for the scripts agent" below.
+- **Models (2026-12-17; details under F1):**
+  - A model usage guide for leads, built from the profiling research:
+    `models/index.md` (rules, a picking table, costs) and a "when to use
+    it" file per model. Leads read the index, then only their candidates'
+    files. Spark is removed; Ember is added, connected to pi, and allowed
+    only at `xhigh` and `max`. Ember has never been spawned yet.
+  - `models/models.json` maps shorthands to exact spawn values, and
+    `spawn-args.py` resolves every spawn through it. The setup file holds
+    shorthands only. Aaron picks lead and reviewer models per run
+    (packages are presets) and per issue (`package.issues`); the spawner
+    picks each scout's and implementer's model. Spawns carry `model=` and
+    `thinking=` labels, and `poll.py` watches every available model's
+    usage quota.
+  - Two defaults await Aaron's ruling: leads may give helpers Claude
+    models, with a reason; the merge reviewer's model stays in the
+    package.
 - **Then:** the items no R topic covers (step 4 above) and the follow-ups
   (step 5).
 - **Before the first run (proposed by the lead, 2026-12-16; not yet
   decided by Aaron):**
-  - Move every role onto the `send.py` protocol (below).
+  - ~~Move every role onto the `send.py` protocol.~~ Done (Messaging
+    protocol below).
   - ~~Turn the nit-fixer off for the first run.~~ **Done, and more:
     the nit-fixer is retired** (Aaron, 2026-12-17; see R6).
   - An end-to-end smoke run on the scratch repo
@@ -63,159 +81,10 @@ happens in its own session.
   - When `v2` merges to `main` (`main` is what installs): Aaron will
     decide.
 - **Open to-dos:**
-  - **Messaging scrub: done (Aaron's rulings, 2026-12-16).** Every
-    message an agent sends now names its delivery: `steer` (Paseo's
-    default from an agent: joins the running turn, lost if that turn stops
-    before reading it), `queue` (waits for the turn to end) or
-    `interrupt`. Scripts already passed `--behavior queue`. (The
-    finish-notice parts below, notices on for questions and the `WAITING`
-    ending, are superseded by the protocol decision further down.)
-    - Feedback to the collector: `queue`, notices off. (Correction: this
-      does *not* give one message per turn. Queued messages that reach a
-      busy agent are merged into its next turn; see the protocol decision
-      below. The tally-edit race TODO is still settled, because the
-      collector is the only agent that edits the log.)
-    - Merger → lead and merge reviewer → landed lead questions: `queue`,
-      notices on. The asker then ends its turn with the new
-      `WAITING: <agent ID> <what you asked>` ending (`common.md`), and a
-      spawner that sees `WAITING` ends its turn with one word.
-    - Aaron's answers relayed by the orchestrator: `queue`. The agent
-      that asked has already ended its turn with `NEEDS_HUMAN`.
-    - Takeover steers stay as they are: takeovers aren't a v2 concern.
-    - All prompting about stuck agents (v1's nudge, look, wait and
-      replace steps) is removed from `orchestrator.md` (Aaron): he's never
-      seen it needed, and it would need better tooling to be actionable.
-      Provider-error retries stay, under **Watching**.
-    - **Open: how a lead answers a question after its hand-off.** First,
-      how Paseo's finish notices actually work (Paseo source in Lunar,
-      `finish-subscriptions/`, unchanged at `v0.21.3`; tested live
-      2026-12-16 with throwaway Haiku agents, watching
-      `~/.paseo/finish-subscriptions.json`):
-      - A subscription comes only from one message sent by an agent
-        (`create_agent` or `send_agent_prompt`) with `notifyOnFinish` on.
-        Being a parent subscribes you to nothing else, and a person's
-        message (the app, an agentless `paseo send`) subscribes nobody.
-        Nothing unsubscribes.
-      - It ends at the first turn end where the agent has no pending work:
-        agents it's waiting on, background work, or queued messages.
-      - If the agent ends a turn with pending work, the subscription
-        **follows** it: each later turn end sends the subscriber a notice
-        ("It still has agents it is waiting on…"), including turns
-        someone else started, until the agent settles or 24 hours pass.
-        Turns that only read a finish notice don't send one (Paseo fix,
-        2026-12-04).
-      - Paseo added following on 2026-11-26 (PR #10864), before v1's runs.
-        It's why v1's orchestrator heard workers' later turns (workers
-        waited on their subagents), why an orchestrator that spawned
-        another kept being woken by its turns (an orchestrator always waits
-        on agents), and v1 `orchestrator.md`'s "finish-notice loop".
-      - Live results: a no-pending-work agent notified its spawner once,
-        and later turns (someone else's, or the parent's notify-off
-        message) notified nobody; agent A's message notified A once and
-        not the parent. An agent that spawned a helper and ended its turn
-        got followed: its parent got notices for `WAITING`, for a turn an
-        agentless send started (`MIDDLE`), and the final `FINAL`.
-      - For v2: the orchestrator hears a lead's turns, including Aaron's
-        chats and any merger question, until the lead hands off with no
-        helpers still running. After that, a merger's question wakes only
-        the merger. `lead.md` still has no rule for answering.
-      - Superseded by the protocol decision below.
-  - **Messaging protocol: no finish notices, every message through
-    `scripts/send.py` (Aaron, 2026-12-16).** Following, merged turns and
-    "who hears this turn" made finish notices too hard to predict, so v2
-    stops using them between roles.
-    - **The rule.** No role subscribes to another role's turns: every spawn
-      and every message between roles has notices off, and every message
-      between roles goes through `send.py`. A role reports by sending a
-      queued message (hand-off, `NEEDS_HUMAN`, report) and then ends its
-      turn. This is the merger's existing pattern, now applied to all.
-    - **The exception: helpers (Aaron).** A helper is an agent that talks
-      only to its spawner: a lead's scouts and implementers. They keep
-      Paseo's default: the lead spawns them with notices on and reads
-      their final response. They use `send.py` only for `FEEDBACK`. The
-      orchestrator never subscribes to the lead, so following inside a
-      lead's team can't reach it.
-    - **The merger spawns the merge reviewer, and it reports through
-      `send.py` like any other role (Aaron, 2026-12-17).** The merger keeps
-      spawning it, rather than the orchestrator: an orchestrator-run merge
-      review would add three hops per hand-resolved conflict, fill the
-      blind orchestrator's context with merge details it can't judge, and
-      hold the wave PR behind the orchestrator's queue. Its verdict is in a
-      review file on disk, so it stays auditable. Aaron calls it the
-      merger's helper, but unlike scouts and implementers it reports with
-      `send.py` (it also asks landed leads questions): the merger spawns it
-      with notices off, and it sends its verdict with `send.py --to
-      merger`.
-    - **`send.py`** (written, 15 unit tests, live round trip 2026-12-16;
-      Aaron to review): always `paseo send --behavior queue --no-wait`,
-      run with the agent's own `PASEO_AGENT_ID`, so Paseo names the sender.
-      Verified live: a command-line send from an agent shows the sender's
-      ID to the recipient and creates no subscription. Targets:
-      `orchestrator` (the wave state's `owner`), `merger` (its
-      `mergerId`), `feedback-collector` (by label), or an agent ID. Kinds:
-      `HANDOFF`, `NEEDS_HUMAN`, `REPORT`, `QUESTION`, `ANSWER`, `RELAY`
-      (orchestrator only: Aaron's answer), `RETRY` (orchestrator only:
-      carry on after a provider error; Aaron, 2026-12-17), `FEEDBACK`
-      (collector only). It refuses wrong pairings, and a scout
-      or implementer sending anything but `FEEDBACK`. A `QUESTION` carries
-      the exact `send.py` command for answering it, and `send.py` tells the
-      sender what to do next ("End your turn now").
-    - **Merging (verified in Paseo's code, and live in test T6).** Queued
-      messages that reach a busy agent are delivered together as one
-      prompt in arrival order, each marked with its sender
-      (`agent-messages/delivery.ts`: a 2 s quiet window, 10 s at most).
-      Every role must handle several messages in one wake-up.
-    - **What it costs.** Errors and permission prompts no longer arrive
-      as notices, so `poll.py` reports them: at once, on its next sweep
-      (default every 120 s). An agent that went idle without reporting is
-      reported after the grace period as well (default 300 s), since its
-      report may still be on its way. And the hand-off becomes a tool call
-      the model has to make rather than its final response, which the
-      harness guarantees. Unknown how often pi or DeepSeek models forget.
-    - **Background scripts stay as they are (Aaron).** `poll.py`,
-      `ci-wait.py` and `gate.py` keep waking agents with an agentless
-      `paseo send --behavior queue`; they aren't agent-to-agent messages.
-    - **Done (`564058a`).** `spawn-args.py spawn` sets `notifyOnFinish`
-      true only for scouts and implementers. `spawn-args.py handoff` prints
-      the one-line hand-off as plain text, piped to `send.py --kind
-      HANDOFF --message-file -`, and no longer takes `--merger`. `poll.py`
-      reports lane agents' errors and permission prompts at once (the
-      merger's already were), and its wording says "stopped without
-      reporting" instead of "the finish notice may have dropped".
-    - **Role files: done (Opus subagent at high effort, checked by the
-      lead).** `SKILL.md` and every role file except `scout.md` and
-      `implementer.md` (which already report in their final response) now
-      use `send.py`. `WAITING`, `send_agent_prompt`, `activeTurnBehavior`
-      and `notifyOnFinish` are gone from the role files. Choices made in
-      the pass:
-      - A scoper's scouts are helpers too, since nothing subscribes to the
-        scoper.
-      - A merge reviewer sends every escalation to the merger as a
-        `HANDOFF` starting `NEEDS_HUMAN:`, environment problems included,
-        so the merger isn't left waiting.
-      - If `send.py` fails twice, the agent puts the message in its final
-        response and ends its turn; `poll.py` then flags it idle.
-      - A role's final response is one line saying what it sent.
-      - Re-briefing a failing implementer means spawning a new one: a
-        `send.py` message to an existing helper brings no finish notice,
-        so the lead would never wake.
-      - The orchestrator-takeover step that steered every agent mid-turn
-        is gone: `send.py --to orchestrator` reads `owner` on every send.
-      - `send.py` gained `--to merger` (the wave state's `mergerId`),
-        because a merge reviewer had no way to learn the merger's ID.
-      - Rulings on the pass (Aaron, 2026-12-17): the provider-error retry
-        is a new `RETRY` kind, orchestrator only. `spawn-args.py` no longer
-        takes `--orchestrator` for the merger, whose spawn message no
-        longer names the orchestrator (it uses `--to orchestrator`); the
-        orchestrator records the merger's ID as `mergerId` in the state.
-    - **Still open.**
-      - Aaron reviews `send.py`, including its message kinds, which are the
-        protocol's vocabulary.
-      - `poll.py` may flag a lead once as idle after it answers a
-        `QUESTION` after its hand-off. Its docstring accepts one message
-        per such turn.
-      - The smoke run should check how often agents forget to send their
-        report, and that pi agents can run `send.py`.
+  - **Messaging protocol: decided and built (2026-12-16 and -17).** No
+    finish notices between roles; every message goes through `send.py`.
+    Rulings, Paseo's notice mechanics and what's still open: **Messaging
+    protocol** below. Open: Aaron reviews `send.py` and its message kinds.
   - **Harness audit: done (2026-12-16).** The compaction self-report is
     removed from `common.md`; the sizing target in `scoper.md` stays
     until Aaron reviews the scoper. Follow-ups:
@@ -248,7 +117,166 @@ happens in its own session.
   - `docs/orch-v2-research/all-agents.json` (see Housekeeping; Aaron is
     leaving it as is).
 
-## Where every B–J item stands (2026-12-16)
+## Messaging protocol (decided 2026-12-16 and -17)
+
+Moved out of Status on 2026-12-17; the history of how the protocol was
+settled, kept for its reasoning.
+
+- **Messaging scrub: done (Aaron's rulings, 2026-12-16).** Every
+  message an agent sends now names its delivery: `steer` (Paseo's
+  default from an agent: joins the running turn, lost if that turn stops
+  before reading it), `queue` (waits for the turn to end) or
+  `interrupt`. Scripts already passed `--behavior queue`. (The
+  finish-notice parts below, notices on for questions and the `WAITING`
+  ending, are superseded by the protocol decision further down.)
+  - Feedback to the collector: `queue`, notices off. (Correction: this
+    does *not* give one message per turn. Queued messages that reach a
+    busy agent are merged into its next turn; see the protocol decision
+    below. The tally-edit race TODO is still settled, because the
+    collector is the only agent that edits the log.)
+  - Merger → lead and merge reviewer → landed lead questions: `queue`,
+    notices on. The asker then ends its turn with the new
+    `WAITING: <agent ID> <what you asked>` ending (`common.md`), and a
+    spawner that sees `WAITING` ends its turn with one word.
+  - Aaron's answers relayed by the orchestrator: `queue`. The agent
+    that asked has already ended its turn with `NEEDS_HUMAN`.
+  - Takeover steers stay as they are: takeovers aren't a v2 concern.
+  - All prompting about stuck agents (v1's nudge, look, wait and
+    replace steps) is removed from `orchestrator.md` (Aaron): he's never
+    seen it needed, and it would need better tooling to be actionable.
+    Provider-error retries stay, under **Watching**.
+  - **Open: how a lead answers a question after its hand-off.** First,
+    how Paseo's finish notices actually work (Paseo source in Lunar,
+    `finish-subscriptions/`, unchanged at `v0.21.3`; tested live
+    2026-12-16 with throwaway Haiku agents, watching
+    `~/.paseo/finish-subscriptions.json`):
+    - A subscription comes only from one message sent by an agent
+      (`create_agent` or `send_agent_prompt`) with `notifyOnFinish` on.
+      Being a parent subscribes you to nothing else, and a person's
+      message (the app, an agentless `paseo send`) subscribes nobody.
+      Nothing unsubscribes.
+    - It ends at the first turn end where the agent has no pending work:
+      agents it's waiting on, background work, or queued messages.
+    - If the agent ends a turn with pending work, the subscription
+      **follows** it: each later turn end sends the subscriber a notice
+      ("It still has agents it is waiting on…"), including turns
+      someone else started, until the agent settles or 24 hours pass.
+      Turns that only read a finish notice don't send one (Paseo fix,
+      2026-12-04).
+    - Paseo added following on 2026-11-26 (PR #10864), before v1's runs.
+      It's why v1's orchestrator heard workers' later turns (workers
+      waited on their subagents), why an orchestrator that spawned
+      another kept being woken by its turns (an orchestrator always waits
+      on agents), and v1 `orchestrator.md`'s "finish-notice loop".
+    - Live results: a no-pending-work agent notified its spawner once,
+      and later turns (someone else's, or the parent's notify-off
+      message) notified nobody; agent A's message notified A once and
+      not the parent. An agent that spawned a helper and ended its turn
+      got followed: its parent got notices for `WAITING`, for a turn an
+      agentless send started (`MIDDLE`), and the final `FINAL`.
+    - For v2: the orchestrator hears a lead's turns, including Aaron's
+      chats and any merger question, until the lead hands off with no
+      helpers still running. After that, a merger's question wakes only
+      the merger. `lead.md` still has no rule for answering.
+    - Superseded by the protocol decision below.
+- **Messaging protocol: no finish notices, every message through
+  `scripts/send.py` (Aaron, 2026-12-16).** Following, merged turns and
+  "who hears this turn" made finish notices too hard to predict, so v2
+  stops using them between roles.
+  - **The rule.** No role subscribes to another role's turns: every spawn
+    and every message between roles has notices off, and every message
+    between roles goes through `send.py`. A role reports by sending a
+    queued message (hand-off, `NEEDS_HUMAN`, report) and then ends its
+    turn. This is the merger's existing pattern, now applied to all.
+  - **The exception: helpers (Aaron).** A helper is an agent that talks
+    only to its spawner: a lead's scouts and implementers. They keep
+    Paseo's default: the lead spawns them with notices on and reads
+    their final response. They use `send.py` only for `FEEDBACK`. The
+    orchestrator never subscribes to the lead, so following inside a
+    lead's team can't reach it.
+  - **The merger spawns the merge reviewer, and it reports through
+    `send.py` like any other role (Aaron, 2026-12-17).** The merger keeps
+    spawning it, rather than the orchestrator: an orchestrator-run merge
+    review would add three hops per hand-resolved conflict, fill the
+    blind orchestrator's context with merge details it can't judge, and
+    hold the wave PR behind the orchestrator's queue. Its verdict is in a
+    review file on disk, so it stays auditable. Aaron calls it the
+    merger's helper, but unlike scouts and implementers it reports with
+    `send.py` (it also asks landed leads questions): the merger spawns it
+    with notices off, and it sends its verdict with `send.py --to
+    merger`.
+  - **`send.py`** (written, 15 unit tests, live round trip 2026-12-16;
+    Aaron to review): always `paseo send --behavior queue --no-wait`,
+    run with the agent's own `PASEO_AGENT_ID`, so Paseo names the sender.
+    Verified live: a command-line send from an agent shows the sender's
+    ID to the recipient and creates no subscription. Targets:
+    `orchestrator` (the wave state's `owner`), `merger` (its
+    `mergerId`), `feedback-collector` (by label), or an agent ID. Kinds:
+    `HANDOFF`, `NEEDS_HUMAN`, `REPORT`, `QUESTION`, `ANSWER`, `RELAY`
+    (orchestrator only: Aaron's answer), `RETRY` (orchestrator only:
+    carry on after a provider error; Aaron, 2026-12-17), `FEEDBACK`
+    (collector only). It refuses wrong pairings, and a scout
+    or implementer sending anything but `FEEDBACK`. A `QUESTION` carries
+    the exact `send.py` command for answering it, and `send.py` tells the
+    sender what to do next ("End your turn now").
+  - **Merging (verified in Paseo's code, and live in test T6).** Queued
+    messages that reach a busy agent are delivered together as one
+    prompt in arrival order, each marked with its sender
+    (`agent-messages/delivery.ts`: a 2 s quiet window, 10 s at most).
+    Every role must handle several messages in one wake-up.
+  - **What it costs.** Errors and permission prompts no longer arrive
+    as notices, so `poll.py` reports them: at once, on its next sweep
+    (default every 120 s). An agent that went idle without reporting is
+    reported after the grace period as well (default 300 s), since its
+    report may still be on its way. And the hand-off becomes a tool call
+    the model has to make rather than its final response, which the
+    harness guarantees. Unknown how often pi or DeepSeek models forget.
+  - **Background scripts stay as they are (Aaron).** `poll.py`,
+    `ci-wait.py` and `gate.py` keep waking agents with an agentless
+    `paseo send --behavior queue`; they aren't agent-to-agent messages.
+  - **Done (`564058a`).** `spawn-args.py spawn` sets `notifyOnFinish`
+    true only for scouts and implementers. `spawn-args.py handoff` prints
+    the one-line hand-off as plain text, piped to `send.py --kind
+    HANDOFF --message-file -`, and no longer takes `--merger`. `poll.py`
+    reports lane agents' errors and permission prompts at once (the
+    merger's already were), and its wording says "stopped without
+    reporting" instead of "the finish notice may have dropped".
+  - **Role files: done (Opus subagent at high effort, checked by the
+    lead).** `SKILL.md` and every role file except `scout.md` and
+    `implementer.md` (which already report in their final response) now
+    use `send.py`. `WAITING`, `send_agent_prompt`, `activeTurnBehavior`
+    and `notifyOnFinish` are gone from the role files. Choices made in
+    the pass:
+    - A scoper's scouts are helpers too, since nothing subscribes to the
+      scoper.
+    - A merge reviewer sends every escalation to the merger as a
+      `HANDOFF` starting `NEEDS_HUMAN:`, environment problems included,
+      so the merger isn't left waiting.
+    - If `send.py` fails twice, the agent puts the message in its final
+      response and ends its turn; `poll.py` then flags it idle.
+    - A role's final response is one line saying what it sent.
+    - Re-briefing a failing implementer means spawning a new one: a
+      `send.py` message to an existing helper brings no finish notice,
+      so the lead would never wake.
+    - The orchestrator-takeover step that steered every agent mid-turn
+      is gone: `send.py --to orchestrator` reads `owner` on every send.
+    - `send.py` gained `--to merger` (the wave state's `mergerId`),
+      because a merge reviewer had no way to learn the merger's ID.
+    - Rulings on the pass (Aaron, 2026-12-17): the provider-error retry
+      is a new `RETRY` kind, orchestrator only. `spawn-args.py` no longer
+      takes `--orchestrator` for the merger, whose spawn message no
+      longer names the orchestrator (it uses `--to orchestrator`); the
+      orchestrator records the merger's ID as `mergerId` in the state.
+  - **Still open.**
+    - Aaron reviews `send.py`, including its message kinds, which are the
+      protocol's vocabulary.
+    - `poll.py` may flag a lead once as idle after it answers a
+      `QUESTION` after its hand-off. Its docstring accepts one message
+      per such turn.
+    - The smoke run should check how often agents forget to send their
+      report, and that pi agents can run `send.py`.
+
+## Where every B–J item stands (2026-12-17)
 
 The B–J items' own checkboxes have now been updated for the ones R topics
 settled. This is the map.
@@ -256,18 +284,18 @@ settled. This is the map.
 - **Not discussed yet:** C2 (reworded to the cost of a new session
   getting oriented; A1 found agents start in 1–3 s), C3 (do
   workers and reviewers have the best tooling?), D1 (`paseo usage` in the
-  global agent instructions, outside this skill), D2 (record usage at
-  every sweep, to disk), G7 (a real Opus-versus-Sonnet reviewer A/B).
+  global agent instructions, outside this skill), D2 (write the usage
+  `poll.py` reads each sweep to disk), G7 (a real Opus-versus-Sonnet reviewer A/B).
 - **Decided under an R topic:** B1 (R2, R10), C1 and C4 (R2, scripts
   stubbed), E1 and E2 (R3, the scoper), E4 (R5), F2 (R3, R4), G3 (R4: no
   reviewer subagents for now), G4 (R8), H1 (roles), I1 and I2 (R7), L1 and
   L2 (done).
-- **Deferred to a session or project:** B2, D3 and D4 (R1), B4 (Lunar
-  project), B5 (Aaron's run-files session), G5 and G8 (G9, Aaron's
+- **Deferred to a session or project:** B2, D3 and D4 (R1), B5 (Aaron's run-files session), G5 and G8 (G9, Aaron's
   reviewer session).
 - **After the baseline (steps 4 and 5):** D5, D6, D7, E3, J1; B3, F1, F3,
-  F4, F5, G1, G2, G10 (G10's research is done).
-- **Left out for now:** G6.
+  F4, F5, G1, G2, G10 (G10's research is done). F1's model guide and
+  helper model picks are built (2026-12-17).
+- **Left out for now:** G6, and B4 (the messaging protocol made it moot).
 - **K:** K1 first pass done; K2 (concision) continues as Aaron reviews
   each role file.
 
@@ -287,7 +315,11 @@ the files as well, as a TODO or plainly.
    resolves the whole package once per run, confirms it with Aaron once,
    and records it in the setup file. Roles that spawn helpers read their
    exact spawn values from there. v1 confirmed every assignment before its
-   first spawn.
+   first spawn. **Changed (Aaron, 2026-12-17):** exact spawn values live in
+   `models/models.json`, which `spawn-args.py` reads. The setup file's
+   package holds shorthands and thinking levels only, and the orchestrator
+   confirms that table with Aaron once per run; nobody resolves strings
+   by hand.
 3. **Superseded (Aaron, 2026-12-16):** a wave is defined by its parent
    issues, and it's finished when every parent issue in it is finished.
    Sub-issues are invisible to the orchestrator (R3 revision). Original
@@ -315,8 +347,8 @@ the files as well, as a TODO or plainly.
    xhigh; scout, implementer and feedback collector `deepseek`
    max; merger on the lead's model; merge reviewer on the last stage's
    reviewer model. Packages A–C are otherwise v1's, translated to roles.
-   The scout and implementer defaults go away once their spawner picks
-   their model (F1, Aaron, 2026-12-17).
+   The scout and implementer defaults are gone: their spawner picks their
+   model (F1, Aaron, 2026-12-17).
 8. **Compaction tripwire.** The orchestrator can't see Claude context, so
    an agent that gets auto-compacted reports it itself, through the
    feedback collector. **Removed from `common.md` (Aaron, 2026-12-16)**:
@@ -539,22 +571,15 @@ prompt and into code.
   Touches B2, C4, D1–D4.
 
   **Deferred again (Aaron, 2026-12-16):** handing off by hand is fine for
-  now, as long as the new orchestrator can read the state file. Interim
-  manual handoff checklist, from finding 18 in
-  `key-research-findings.md` (the file's content was fine; the hazards are
-  around it):
-  - Archive the old orchestrator and never message it again. Any message
-    revives it, and a revived one overwrote the state file.
-  - Delete the old heartbeat by its recorded ID and create a new one.
-    (Inferred, not verified: a heartbeat keeps waking the agent that
-    created it.)
-  - Send every running agent a short message from the new orchestrator,
-    so it gets their finish notices. Subscriptions don't transfer.
-  - Update any agent ID of the old orchestrator held in the state file or
-    in a brief.
-  - Check the state against reality (git, PRs, `paseo ls`) before acting.
-    Successors spent 50–80k tokens doing this, and it was usually
-    justified.
+  now, as long as the new orchestrator can read the state file. The manual
+  takeover steps are in `roles/orchestrator.md` (**Taking over a run**):
+  archive the old orchestrator and never message it (a revived one
+  overwrote the state file in cobrowser), set `owner` to the new one
+  (`send.py` and `poll.py` follow `owner`), restart `poll.py`, and check
+  the state against Paseo, git and the PRs. *(Updated 2026-12-17: the
+  first checklist, from finding 18 in `key-research-findings.md`, also
+  rotated the heartbeat and re-subscribed to running agents' finish
+  notices; v2 has neither.)*
 - [x] **R2 The model does the mechanics.** The heartbeat wakes the model
       every 5 minutes, and 85 of 89 wake-ups found nothing to do
       (`orchestrator.md:156`). The model types out every brief (`:114–143`).
@@ -728,7 +753,9 @@ prompt and into code.
       Touches B4, I1, I2.
       **Decided (Aaron, 2026-12-15):** unsubscribe (B4) is deferred to the
       Lunar project, outside this skill. Until it lands, v2 keeps a
-      workaround for the notice loop.
+      workaround for the notice loop. *(Superseded 2026-12-16: roles no
+      longer subscribe to each other's turns (**Messaging protocol**), so
+      there's no loop to work around.)*
   - No official `DECISION:` message and no granular decision log. Scoping
     ahead (R3) should remove most of cobrowser's `CONTRACT:` traffic,
     which came partly from poorly scoped issues. At the end of its run, a
@@ -741,8 +768,8 @@ prompt and into code.
     an escalation, not a comment. The scoper fixed that interface, and the
     sibling lead won't read this issue.
   - Feedback log (I1), as a trial: a standing DeepSeek "feedback
-    collector" agent. Any agent sends it a message with
-    `notifyOnFinish: false` (otherwise the R7 notice loop). It never
+    collector" agent. Any agent sends it a message through `send.py
+    --kind FEEDBACK`, with no finish notice. It never
     replies; it drops duplicates and appends the rest to one long-running
     GitHub issue, which every host can reach (parallel writes to one file
     on disk won't work). Agents need a stable way to find it (label or
@@ -906,7 +933,9 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
 - [ ] **B4** Let an agent unsubscribe from notifications about messages sent
       to other agents' sessions, even if that means building it in Lunar
       (Aaron's hard fork of Paseo, `macbook:~/projects/paseo`, remote `aaronhall/paseo-lunar`, for
-      changes plugins can't make).
+      changes plugins can't make). *Left out for now (2026-12-17):* roles
+      no longer subscribe to each other's turns, so only a lead and its
+      helpers still use finish notices.
 - [ ] **B5** **Run files: size, location and context cost.** Its own
       session with Aaron (added 2026-12-16). Aaron noticed the wave state
       files have grown huge and suspects they feed the orchestrator's
@@ -920,13 +949,12 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
   - What the state file needs to hold, and how the orchestrator reads it
     without loading all of it (for example a CLI that prints only what a
     step needs; overlaps R1's `run.py` proposal).
-  - The setup file question (`↑52`/`↑54` in the 2026-12-16 session): the
-    first pass puts its path in every spawn message. Alternative: a fixed
+  - The setup file question: the first pass puts the setup file's path in
+    every spawn message. Alternative: a fixed
     location every worktree finds without being told, the repo's shared
     git directory (`$(git rev-parse --git-common-dir)/paseo-orchestration/`),
     which is never committed and survives archived worktrees. Same
-    question for the resolved package, the state file and the leads'
-    notes files.
+    question for the state file and the leads' notes files.
   - Overlaps R1 (state ownership, handoffs) and first-pass assumptions 1,
     2 and 9 (Status section).
   - **Measured 2026-12-16** (`fedora:~/projects/cobrowser/.pi/wave-state.json`
@@ -967,8 +995,10 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
 - [ ] **D1** Add `paseo usage` to the global agent instructions
       (`system-agents-md`) so every agent knows how to check subscription
       usage. Depends on A8.
-- [ ] **D2** Record `paseo usage` in every heartbeat and write it to disk for
-      later analysis.
+- [ ] **D2** Record `paseo usage` at every `poll.py` sweep and write it to
+      disk for later analysis. *(Reworded 2026-12-17: the heartbeat is
+      gone. `poll.py` already reads usage every sweep, so this is only
+      writing it out.)*
 - [ ] **D3** Alert the orchestrator when rate-limit usage reaches 95%.
 - [ ] **D4** Reliably pause and resume a whole orchestration, and individual
       tickets.
@@ -1007,21 +1037,44 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
       **Decided (Aaron, 2026-12-17): helpers' models come out of the
       package.** The agent that spawns a helper decides its model, guided
       by those hints; `spawn-args.py` stops taking it from
-      `package.roles`. Aaron named the lead and the merger. Not built yet.
-      Open:
-  - How the agent names the model. The lead proposes a list resolved at
-    the start of the run and recorded in the setup file, so a spawn passes
-    `--model deepseek --thinking max` and the script fills in the exact
-    provider string and mode. The alternative is free choice: the agent
-    passes the exact provider string. Free choice skips Aaron's one-time
-    confirmation of billing routes (`models.md`), and `poll.py` only
-    watches the quotas of models listed in the setup file.
-  - Scope. The merger's only spawn is its merge reviewer, which checks the
-    merger's own work. The lead proposes keeping that model in the
-    package, and letting the scoper pick models for its scouts. Every
-    role the orchestrator spawns stays in the package.
-  - The hints doc's path. The scoper's "Model notes" input
-    (`roles/scoper.md`) is a placeholder waiting for it.
+      `package.roles`. Aaron named the lead and the merger.
+      **Built (2026-12-17):**
+  - **A mapping file, not a prompt (Aaron).** `models/models.json` maps
+    each shorthand to its exact provider string, mode and allowed
+    thinking levels (Ember: `xhigh` and `max` only). `spawn-args.py`
+    resolves every spawn through it, packages included, and refuses an
+    unknown model, a level the model doesn't allow, or a model marked
+    unavailable. Models change rarely
+    (v1's didn't in 2.5 months), so a file reviewed in git replaces the
+    per-run resolution. v1 had no lookup for subagents either: `worker.md`
+    hardcoded one DeepSeek string.
+  - **Helpers.** Scouts and implementers spawn with `--model <shorthand>
+    --thinking <level>`, picked by their spawner from `models/index.md`;
+    any model in the file is allowed. The lead's summary comment lists
+    each helper's model, with a reason for any Claude model (the lead's
+    default; Aaron hasn't ruled on whether leads may pick Claude helpers).
+    Spawns carry `model=` and `thinking=` labels.
+  - **Aaron still picks models per run and per issue (Aaron).** Packages
+    are presets for common lead and reviewer pairings. Per-issue choices
+    go under `package.issues.<N>` in the setup file and win over the
+    run's entries for that issue's spawns.
+  - **The merge reviewer stays in the package** (the lead's default, not
+    yet ruled on): the merger shouldn't pick its own checker. The scoper
+    picks its scouts' models. Every role the orchestrator spawns stays in
+    the package.
+  - `poll.py` watches the quota of every available model in
+    `models.json`, since helpers may run on any of them.
+  - ~~The hints doc's path.~~ **Done (2026-12-17):** the model usage
+    guide is `skills/paseo-orchestration/models/`. `index.md` is the old
+    `models.md` (shorthands and resolution) plus the cross-model rules and
+    picking table from the profiling research (`FINDINGS.md`), and links
+    to one "when to use it" file per model. A lead reads the index, picks
+    candidates, and reads only their files. `spark` is removed (no route);
+    `ember` is added (connected to pi 2026-12-17). Package C's first
+    stage moved from `spark` to `ember`, both at `xhigh`. Ember's
+    default is `xhigh`, never lower (Aaron: he'd rather it do more work
+    for an extra cent than under-do it unnoticed). `scoper.md` and
+    `lead.md` point at the index.
 - [x] **F2** Decompose work so DeepSeek does most of the implementation and
       Opus integrates and reviews. Research software-construction methods
       that fit this. *(Settled by R3 and R4.)*
@@ -1169,10 +1222,9 @@ Aaron no longer reviews code himself, so review is the last line of defense.
 ## Housekeeping (decided 2026-12-16)
 
 - Branch naming: Git can't create `v2/<name>` while a branch named `v2`
-  exists (`v2` would be both a branch and a folder of branches), so this
-  session's branch is `v2-interagent-messaging-mechanics`. For the
+  exists (`v2` would be both a branch and a folder of branches). For the
   slash style, `v2` itself would need a new name first (for example
-  `v2/main`); it's pushed and checked out in another worktree.
+  `v2/main`).
 
 - `docs/` is committed to this public repo (Aaron's call, after weighing
   that it names cobrowser and includes agent IDs, costs, fedora paths and
