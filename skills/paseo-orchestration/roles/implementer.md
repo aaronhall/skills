@@ -32,6 +32,8 @@ From the lead who spawned you:
   implementer owns.
 - Commit, push, open PRs, run the slow gate, or spawn agents.
 - Claim something works without the command and its exit code.
+- Use your harness's own subagents, background tasks, monitors or
+  scheduled wake-ups (`common.md`, **Paseo tooling only**).
 
 ## Output
 

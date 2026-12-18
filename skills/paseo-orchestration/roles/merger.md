@@ -112,6 +112,9 @@ way it learns anything from you.
   escalating. (`sync.py` undoing its own attempt is fine.)
 - Merge a PR whose gates or CI aren't green on its final head SHA.
 - Merge the wave PR, or push to the base.
+- Wait on CI or gates through your harness's background tasks, monitors
+  or scheduled wake-ups: `ci-wait.py` and `gate.py` only. No harness
+  subagents either (`common.md`, **Paseo tooling only**).
 
 ## Escalation
 

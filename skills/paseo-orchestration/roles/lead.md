@@ -129,6 +129,10 @@ gate is enough.
   another issue depends on it.
 - Go beyond the issue's scope or into its Non-goals.
 - Rebase, merge, close the issue, or rewrite the issue body.
+- Run your team, or wait on anything, through your harness's own
+  subagents, background tasks, monitors or scheduled wake-ups. Your scouts
+  and implementers are Paseo agents, or `poll.py` and the quota watch
+  can't see them (`common.md`, **Paseo tooling only**).
 
 ## Output
 
