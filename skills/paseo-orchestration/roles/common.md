@@ -6,7 +6,9 @@ these rules.
 Your spawn message names the issue and the project's setup file
 (`.pi/paseo-orchestration/setup.json`): repo, base branch, gate and teardown commands,
 definition of done, conventions docs, secrets handling, the review
-directory, and the run's package with each role's resolved model.
+directory, and the run's package: each role's model shorthand and
+thinking level, which `scripts/spawn_args.py` resolves through
+`models/models.json`.
 
 ## Paseo tooling only
 
