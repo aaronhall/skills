@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for spawn-args.py.  Run:  python3 -m unittest -v test_spawn_args.py  (from this dir)"""
+"""Tests for spawn_args.py.  Run:  python3 -m unittest -v test_spawn_args.py  (from this dir)"""
 import contextlib
 import copy
-import importlib.util
 import io
 import json
 import os
@@ -15,11 +14,10 @@ import tempfile
 import unittest
 from unittest import mock
 
+import spawn_args as sa
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "spawn-args.py")
-spec = importlib.util.spec_from_file_location("spawn_args", SCRIPT)
-sa = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(sa)
+SCRIPT = os.path.join(HERE, "spawn_args.py")
 
 SHA_A, SHA_B, SHA_C, SHA_D = "a" * 40, "b" * 40, "c" * 12, "d" * 7
 LEAD_ID = "0f1e2d3c-1111-2222-3333-444455556666"
@@ -82,7 +80,7 @@ SETUP = {
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="spawn-args-test-")
+        self.tmp = tempfile.mkdtemp(prefix="spawn_args-test-")
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.dir = os.path.join(self.tmp, ".pi", "paseo-orchestration")
         os.makedirs(self.dir)
@@ -135,7 +133,7 @@ class Base(unittest.TestCase):
         self.assertEqual(got, code, err)
         self.assertEqual(out, "")
         self.assertEqual(err.count("\n"), 1, f"one error line: {err!r}")
-        self.assertTrue(err.startswith("spawn-args: "), err)
+        self.assertTrue(err.startswith("spawn_args: "), err)
         self.assertIn(needle, err)
         return err
 
@@ -757,7 +755,7 @@ class Models(Base):
     def test_unknown_model(self):
         err = self.refuse_spawn(2, "unknown model 'gpt'; known: deepseek, ember, opus, sonnet, dsf (= deepseek)",
                                 *self.scout("--model", "gpt", "--thinking", "max"))
-        self.assertTrue(err.startswith("spawn-args: unknown model"), err)
+        self.assertTrue(err.startswith("spawn_args: unknown model"), err)
         self.edited(lambda d: d["package"]["roles"]["scoper"].__setitem__("model", "gpt"))
         self.refuse_spawn(3, "setup file's `package.roles.scoper`: unknown model 'gpt'", "scoper", "--issue", "1")
 
@@ -1039,7 +1037,7 @@ class Cli(Base):
     def test_unknown_role_is_refused_by_argparse(self):
         code, out, err = self.run_main("spawn", "--setup", self.setup_path, "--role", "orchestrator")
         self.assertEqual(code, 2)
-        self.assertIn("spawn-args: ", err)
+        self.assertIn("spawn_args: ", err)
         self.assertEqual(out, "")
 
     def test_non_positive_issue_is_refused(self):

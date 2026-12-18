@@ -47,7 +47,7 @@ directory, and the run's package with each role's resolved model.
 
 Roles that spawn agents (orchestrator, scoper, lead, merger):
 
-- Render every spawn with `scripts/spawn-args.py spawn --setup <setup file>
+- Render every spawn with `scripts/spawn_args.py spawn --setup <setup file>
   --role <role> …` (its docstring lists each role's arguments) and pass its
   `create_agent` JSON to Paseo MCP unchanged. Never write a spawn by hand:
   the script resolves the model through `models/models.json`, and takes
@@ -71,16 +71,16 @@ Roles that spawn agents (orchestrator, scoper, lead, merger):
 
 ## Long-running commands
 
-- Run every gate through `scripts/run-tests.py`, never directly:
+- Run every gate through `scripts/run_tests.py`, never directly:
   `start --setup <setup file> --lane <N> --gate fast|slow` launches the
   suite in the background, prints a run ID and returns at once. Then end
-  your turn. When the run ends you're woken with one `run-tests.py:` line
+  your turn. When the run ends you're woken with one `run_tests.py:` line
   (passed or failed, exit code, counts) and the `status --id <id>` command
   that prints the result, with the log's tail on a failure.
 - Slow gates take turns across the host, so parallel lanes don't collide.
-  If a run hangs, `run-tests.py stop --id <id>` (you're still woken);
+  If a run hangs, `run_tests.py stop --id <id>` (you're still woken);
   never kill its processes by hand.
-- `run-tests.py teardown --setup <setup file> --lane <N>` runs the
+- `run_tests.py teardown --setup <setup file> --lane <N>` runs the
   teardown within your turn and prints the cleanup evidence.
 - Before calling a red gate a flake: rerun the failing test alone, rerun
   the full suite from fresh state, and check the host's load.
@@ -93,7 +93,7 @@ Roles that spawn agents (orchestrator, scoper, lead, merger):
   that may open one with `GIT_EDITOR=true`.
 - Every `gh` call passes `--repo <owner/name>`. Multi-line bodies go
   through `--body-file`.
-- Edit issue bodies only with `scripts/tick-issue.py` (it verifies before
+- Edit issue bodies only with `scripts/tick_issue.py` (it verifies before
   and after writing). On a non-zero exit, stop and escalate with its
   output.
 - Never force-push without `--force-with-lease`. Only the merger merges.

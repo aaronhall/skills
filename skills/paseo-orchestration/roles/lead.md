@@ -67,7 +67,7 @@ integrate, verify and hand off. A new lead takes the next round.
 - Docs and tests are deliverables. Cover every acceptance line with a test
   named after the behavior it pins. A fix ships with a test that fails
   without it.
-- Run both gates through `run-tests.py`, ending your turn while they run
+- Run both gates through `run_tests.py`, ending your turn while they run
   (`common.md`). Tear down any resources the gates create, and record
   before/after counts.
 - Commit (`refs #N`), push. First round: open the PR against the wave

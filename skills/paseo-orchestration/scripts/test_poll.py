@@ -116,8 +116,8 @@ class FakePaseo:
         self.on_send = None
         self.on_inspect = None
         self.extra = []         # rows ls prints that aren't agents (junk)
-        self.ci = []            # watches `ci-wait.py status` prints
-        self.runs = []          # runs `run-tests.py status` prints
+        self.ci = []            # watches `ci_wait.py status` prints
+        self.runs = []          # runs `run_tests.py status` prints
 
     def set(self, agent_id, **kw):
         self.rows[agent_id] = ls_row(agent_id, **kw)
@@ -126,17 +126,17 @@ class FakePaseo:
         if argv[0] == "git":
             return subprocess.run(argv, **kw)
         if argv[:3] == [sys.executable, poll.CI_WAIT, "status"]:
-            self.calls.append(["ci-wait", *argv[2:]])
-            if "ci-wait" in self.fail:
-                code, text = self.fail["ci-wait"]
+            self.calls.append(["ci_wait", *argv[2:]])
+            if "ci_wait" in self.fail:
+                code, text = self.fail["ci_wait"]
                 if code is None:
                     raise text
                 return subprocess.CompletedProcess(argv, code, "", text)
             return subprocess.CompletedProcess(argv, 0, "".join(json.dumps(w) + "\n" for w in self.ci), "")
         if argv[:3] == [sys.executable, poll.RUN_TESTS, "status"]:
-            self.calls.append(["run-tests", *argv[2:]])
-            if "run-tests" in self.fail:
-                code, text = self.fail["run-tests"]
+            self.calls.append(["run_tests", *argv[2:]])
+            if "run_tests" in self.fail:
+                code, text = self.fail["run_tests"]
                 return subprocess.CompletedProcess(argv, code, "", text)
             return subprocess.CompletedProcess(argv, 0, "".join(json.dumps(r) + "\n" for r in self.runs), "")
         assert argv[0] == "paseo", argv
@@ -414,10 +414,10 @@ class GitState(TempDir):
 
 
 def ci_watch(status, result=None, delivered=None, pr=12, sha="a" * 40, created="2026-12-16T11:00:00Z", wid="w1"):
-    """One line of `ci-wait.py status` output (its STATUS_KEYS; None fields are left out, as it does)."""
+    """One line of `ci_wait.py status` output (its STATUS_KEYS; None fields are left out, as it does)."""
     watch = {"id": wid, "status": status, "result": result, "delivered": delivered, "agent": MERGER,
              "repo": "o/r", "pr": pr, "sha": sha, "createdAt": created, "log": "/x.log",
-             "message": f"ci-wait: o/r PR #{pr} {sha}: {result}" if result else None}
+             "message": f"ci_wait: o/r PR #{pr} {sha}: {result}" if result else None}
     return {k: v for k, v in watch.items() if v is not None}
 
 
@@ -426,7 +426,7 @@ class CiWait(TempDir):
         fake = FakePaseo()
         fake.ci = [ci_watch("running"), dict(ci_watch("dead"), agent=LEAD)]
         self.assertEqual(poll.ci_wait_watches("/s/setup.json", MERGER, fake), [ci_watch("running")])
-        self.assertEqual(fake.calls, [["ci-wait", "status", "--setup", "/s/setup.json"]])
+        self.assertEqual(fake.calls, [["ci_wait", "status", "--setup", "/s/setup.json"]])
         fake.ci = []
         self.assertEqual(poll.ci_wait_watches("/s/setup.json", MERGER, fake), [])
 
@@ -434,8 +434,8 @@ class CiWait(TempDir):
         fake = FakePaseo()
         for fail, expect in (((2, "unreadable setup"), "exit 2: unreadable setup"),
                              ((None, OSError("no python")), "no python"),
-                             ((None, subprocess.TimeoutExpired("ci-wait", 60)), "timed out")):
-            fake.fail["ci-wait"] = fail
+                             ((None, subprocess.TimeoutExpired("ci_wait", 60)), "timed out")):
+            fake.fail["ci_wait"] = fail
             with self.assertRaisesRegex(poll.PaseoError, expect):
                 poll.ci_wait_watches("/s", MERGER, fake)
         junk = lambda argv, **kw: subprocess.CompletedProcess(argv, 0, '{"agent": 1}\nnot json\n', "")
@@ -452,8 +452,8 @@ class CiWait(TempDir):
             self.assertEqual(poll.ci_watch_kind(watch), kind, watch)
 
     def test_real_ci_wait_status_output(self):
-        """Against the real ci-wait.py: its status works out dead watches and poll reads them right."""
-        os.makedirs(self.path("pi", "ci-wait"))
+        """Against the real ci_wait.py: its status works out dead watches and poll reads them right."""
+        os.makedirs(self.path("pi", "ci_wait"))
         setup = self.path("pi", "setup.json")
         with open(setup, "w") as fh:
             json.dump({}, fh)
@@ -464,7 +464,7 @@ class CiWait(TempDir):
                  "d": dict(ci_watch("done", "red", False, pr=15, wid="d"), pid=None),
                  "e": dict(ci_watch("done", "green", True, pr=16, wid="e"), pid=None)}
         for name, watch in files.items():
-            with open(self.path("pi", "ci-wait", f"{name}.json"), "w") as fh:
+            with open(self.path("pi", "ci_wait", f"{name}.json"), "w") as fh:
                 json.dump(watch, fh)
         watches = poll.ci_wait_watches(setup, MERGER)
         self.assertEqual({w["id"]: poll.ci_watch_kind(w) for w in watches},
@@ -476,17 +476,17 @@ class RunTests(TempDir):
         fake = FakePaseo()
         fake.runs = [run_row(LEAD, "pending"), run_row(MERGER, "delivered")]
         self.assertEqual(poll.suite_runs("/s/setup.json", fake), fake.runs)
-        self.assertEqual(fake.calls, [["run-tests", "status", "--setup", "/s/setup.json"]])
+        self.assertEqual(fake.calls, [["run_tests", "status", "--setup", "/s/setup.json"]])
 
     def test_run_tests_failures_raise(self):
         fake = FakePaseo()
-        fake.fail["run-tests"] = (2, "can't list")
-        with self.assertRaisesRegex(poll.PaseoError, "run-tests status: exit 2: can't list"):
+        fake.fail["run_tests"] = (2, "can't list")
+        with self.assertRaisesRegex(poll.PaseoError, "run_tests status: exit 2: can't list"):
             poll.suite_runs("/s", fake)
 
     def test_real_run_tests_status_output(self):
-        """Against the real run-tests.py: a runner that died while waking reads as a failed wake."""
-        run_dir = self.path("pi", "run-tests")
+        """Against the real run_tests.py: a runner that died while waking reads as a failed wake."""
+        run_dir = self.path("pi", "run_tests")
         os.makedirs(run_dir)
         setup = self.path("pi", "setup.json")
         with open(setup, "w") as fh:
@@ -523,12 +523,12 @@ def snap(agents, perms=None, git=None, usage=None, ci=(), runs=()):
 
 
 def run_row(agent_id, wake, rid="12-slow-20261216T110000Z-abcdef", created=NOW - 600, status="passed"):
-    """One line of `run-tests.py status --setup` output."""
+    """One line of `run_tests.py status --setup` output."""
     run = {"id": rid, "status": status, "gate": "slow", "lane": 12, "agent": agent_id, "wake": wake,
            "createdAt": created, "elapsedSeconds": 60, "log": "/x.log"}
     if wake == "failed":
         run.update(wakeReason="gave up after 15 attempts: paseo send: refused",
-                   message=f"run-tests.py: lane 12 slow gate {status} (exit 0; 1m 0s). Result: python3 x status --id {rid}")
+                   message=f"run_tests.py: lane 12 slow gate {status} (exit 0; 1m 0s). Result: python3 x status --id {rid}")
     return run
 
 
@@ -650,7 +650,7 @@ class EvaluateAgents(unittest.TestCase):
     def test_idle_merger_is_a_stall_only_when_nothing_will_wake_it(self):
         idle = {MERGER: agent("idle", ago=1300)}
         found, _ = poll.evaluate(wave(), snap(idle), {}, CFG, NOW, NOW)
-        self.assertIn("no lane in flight and no ci-wait watch", found[0]["text"])
+        self.assertIn("no lane in flight and no ci_wait watch", found[0]["text"])
         self.assertEqual(poll.evaluate(wave(), snap(idle, ci=[ci_watch("running")]), {}, CFG, NOW, NOW)[0], [])
         busy = wave({"12": lane(agents=[("lead", 1, LEAD)])})
         found, _ = poll.evaluate(busy, snap(dict(idle, **{LEAD: agent("running")})), {}, CFG, NOW, NOW)
@@ -702,17 +702,17 @@ class EvaluateAgents(unittest.TestCase):
         self.assertFalse(poll.nothing_to_watch(dict(wave(), waveMerged="yes"), idle), "only true counts")
 
     def test_dead_or_undelivered_ci_wait_watch_is_reported_with_pr_and_sha(self):
-        """Nothing supervises ci-wait's watcher: if it dies or can't deliver, the merger sleeps forever."""
+        """Nothing supervises ci_wait's watcher: if it dies or can't deliver, the merger sleeps forever."""
         sha = "b" * 40
         watches = [ci_watch("dead", pr=12, sha=sha, wid="w1"), ci_watch("done", "red", False, pr=13, wid="w2"),
                    ci_watch("done", "green", True, pr=14, wid="w3"), ci_watch("running", pr=15, wid="w4")]
         found, _ = poll.evaluate(wave({"9": lane()}), snap({MERGER: agent("idle", ago=60)}, ci=watches),
                                  {}, CFG, NOW, NOW)
         self.assertEqual(texts(found), [
-            f"ci-wait PR #12 {sha} (dead): its watcher died before CI ended, so nothing will wake the "
+            f"ci_wait PR #12 {sha} (dead): its watcher died before CI ended, so nothing will wake the "
             "merger (3e7ge700) for it",
-            f"ci-wait PR #13 {'a' * 40} (done): CI ended but the wake never reached the merger (3e7ge700): "
-            f"ci-wait: o/r PR #13 {'a' * 40}: red"])
+            f"ci_wait PR #13 {'a' * 40} (done): CI ended but the wake never reached the merger (3e7ge700): "
+            f"ci_wait: o/r PR #13 {'a' * 40}: red"])
         self.assertEqual([(f["key"], f["fp"]) for f in found], [("ciwait:w1", "dead"), ("ciwait:w2", "undelivered")])
 
     def test_ci_wait_watch_replaced_by_a_newer_one_is_not_reported(self):
@@ -745,7 +745,7 @@ class EvaluateAgents(unittest.TestCase):
         found, _ = poll.evaluate(state, snap(live, runs=runs), {}, CFG, NOW, NOW)
         self.assertEqual(texts(found), [
             "#12 lead r1 (1ead0000): its slow test run 12-slow-20261216T110000Z-abcdef ended passed, but the "
-            "wake never reached it (gave up after 15 attempts: paseo send: refused); result line: run-tests.py: "
+            "wake never reached it (gave up after 15 attempts: paseo send: refused); result line: run_tests.py: "
             "lane 12 slow gate passed (exit 0; 1m 0s). Result: python3 x status --id 12-slow-20261216T110000Z-abcdef"])
         self.assertEqual(found[0]["key"], "tests:12-slow-20261216T110000Z-abcdef")
         # A newer run since means the agent moved on.
@@ -776,7 +776,7 @@ class EvaluateAgents(unittest.TestCase):
         self.assertEqual(poll.evaluate(wave(), snap(idle, runs=[run_row(MERGER, "pending")]), {}, CFG, NOW, NOW)[0], [])
         found, _ = poll.evaluate(wave(), snap(idle, runs=[run_row(MERGER, "failed")]), {}, CFG, NOW, NOW)
         self.assertEqual([f["key"] for f in found], ["tests:12-slow-20261216T110000Z-abcdef", "stall:merger"])
-        self.assertIn("no ci-wait watch or test run to wake it", found[1]["text"])
+        self.assertIn("no ci_wait watch or test run to wake it", found[1]["text"])
 
     def test_idle_merger_stall_counts_only_live_ci_wait_watches(self):
         idle = {MERGER: agent("idle", ago=1300)}
@@ -786,7 +786,7 @@ class EvaluateAgents(unittest.TestCase):
         self.assertEqual([f["key"] for f in found], ["stall:merger"])
         unreadable = dict(snap(idle), ciWatches=None)
         found, _ = poll.evaluate(wave(), unreadable, {}, CFG, NOW, NOW)
-        self.assertEqual([f["key"] for f in found], ["stall:merger"], "ci-wait unreadable: no live watch")
+        self.assertEqual([f["key"] for f in found], ["stall:merger"], "ci_wait unreadable: no live watch")
 
     def test_merge_reviewer_errors_or_finishes_while_the_merger_waits(self):
         """Review finding 6: a merge reviewer whose notice to the merger dropped leaves the merger idle."""
@@ -1192,22 +1192,22 @@ class Pass(TempDir):
         self.fake.set(LEAD, status="running", ago=5)
         self.fake.ci = [ci_watch("dead")]
         _, message = self.run_pass()
-        self.assertIn("ci-wait PR #12", message)
-        self.assertIn(["ci-wait", "status", "--setup", self.setup], self.fake.calls)
+        self.assertIn("ci_wait PR #12", message)
+        self.assertIn(["ci_wait", "status", "--setup", self.setup], self.fake.calls)
         self.assertEqual(self.run_pass(NOW + 120), (None, None))
-        self.fake.fail["ci-wait"] = (2, "boom")
+        self.fake.fail["ci_wait"] = (2, "boom")
         self.assertEqual(self.run_pass(NOW + 240), (None, None))
-        self.assertTrue(any("check failed: ci-wait status: exit 2: boom" in line for line in self.lines))
+        self.assertTrue(any("check failed: ci_wait status: exit 2: boom" in line for line in self.lines))
 
     def test_run_tests_failures_are_logged(self):
         self.fake.set(LEAD, status="running", ago=5)
-        self.fake.fail["run-tests"] = (2, "boom")
+        self.fake.fail["run_tests"] = (2, "boom")
         self.assertEqual(self.run_pass(), (None, None))
-        self.assertIn(["run-tests", "status", "--setup", self.setup], self.fake.calls)
+        self.assertIn(["run_tests", "status", "--setup", self.setup], self.fake.calls)
         # Read before the agents (reviewer: a wake landing between the reads faked an idle agent).
         calls = [c[:2] for c in self.fake.calls]
-        self.assertLess(calls.index(["run-tests", "status"]), calls.index(["paseo", "ls"]))
-        self.assertTrue(any("check failed: run-tests status: exit 2: boom" in line for line in self.lines))
+        self.assertLess(calls.index(["run_tests", "status"]), calls.index(["paseo", "ls"]))
+        self.assertTrue(any("check failed: run_tests status: exit 2: boom" in line for line in self.lines))
 
     def test_usage_and_permit_failures_are_logged(self):
         self.fake.set(LEAD, status="running", ago=5)

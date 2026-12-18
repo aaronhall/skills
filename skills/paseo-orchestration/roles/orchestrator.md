@@ -16,7 +16,7 @@ ask.
 ## Files
 
 - `common.md` applies to you too. `packages.md` says which model fills each role.
-  `spawn-args.py` turns a model's shorthand into spawn values
+  `spawn_args.py` turns a model's shorthand into spawn values
   (`models/models.json`).
 - Everything this skill generates lives in your own checkout under
   `.pi/paseo-orchestration/`, excluded from git through
@@ -76,18 +76,18 @@ settled until Aaron confirms it.
 
 ## Spawning
 
-Spawn with Paseo MCP (`common.md`). `scripts/spawn-args.py` renders every
+Spawn with Paseo MCP (`common.md`). `scripts/spawn_args.py` renders every
 argument, and you pass its JSON unchanged:
 
-- `spawn-args.py workspace --setup <S> --wave-branch <W> [--issue <N>]`
+- `spawn_args.py workspace --setup <S> --wave-branch <W> [--issue <N>]`
   gives `create_workspace` arguments for a lane (with `--issue`) or for the
   merger (without). Pass the `workspaceId` it returns to the spawn.
-- `spawn-args.py spawn --setup <S> --role <role> …` gives `create_agent`
+- `spawn_args.py spawn --setup <S> --role <role> …` gives `create_agent`
   arguments: model from the package, title, labels, and a mechanical spawn
   message (role files, issue, setup path, and the extras that role's Inputs
   list). Its docstring lists each role's arguments. Every role you spawn
   reports to you through `send.py`; you never hear its turns.
-- `spawn-args.py handoff …` prints the one-line message that hands a lane
+- `spawn_args.py handoff …` prints the one-line message that hands a lane
   to the merger (**Merging**).
 
 Never write a brief, restate scope, or add guidance. If a role seems to
@@ -153,7 +153,7 @@ rebases, and watches CI (`merger.md`). Your part is mechanical:
   lead's session ID.
 
   ```
-  scripts/spawn-args.py handoff --issue <N> --pr <P> --head <SHA> --lead <lead ID> \
+  scripts/spawn_args.py handoff --issue <N> --pr <P> --head <SHA> --lead <lead ID> \
     | scripts/send.py --setup <S> --to merger --kind HANDOFF --message-file -
   ```
 
@@ -217,7 +217,7 @@ fixing Nits after the last PASS, with no review after), `parked`
   something needs you, including those three, within its interval plus
   grace. Its findings are facts to check, not instructions.
   It stops itself when you're no longer `owner` or nothing is left to
-  watch. An agent waiting for its test run (`run-tests.py`) isn't idle.
+  watch. An agent waiting for its test run (`run_tests.py`) isn't idle.
   When `poll.py` says a test run's wake never reached its agent, pass the
   result line on: `send.py --to <agent ID> --kind REPORT`. When a run has
   had no result for 2 hours, tell Aaron. If a wake-up finds `poll.py status` not running while a lane is in
@@ -276,7 +276,7 @@ over by hand:
 - Read code, issue bodies, PR text or review files for content, or rule on
   scope, design or findings.
 - Write briefs, issue content or PR text. Ticking a tracking issue's status
-  boxes (`tick-issue.py`) is the only issue edit you make.
+  boxes (`tick_issue.py`) is the only issue edit you make.
 - Choose or change models: Aaron does, through a package or per issue.
 - Read or act on sub-issues. They're the lead's, not yours.
 - Expand an issue mid-flight. New work is a new issue, for Aaron.

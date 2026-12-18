@@ -9,11 +9,11 @@ result differs from the original by exactly the old->new delta before writing,
 and re-reads the issue afterwards.
 
 Usage:
-  tick-issue.py tick  --repo OWNER/NAME --issue N (--old TEXT | --old-file F)
+  tick_issue.py tick  --repo OWNER/NAME --issue N (--old TEXT | --old-file F)
                       (--new TEXT | --new-file F) [--anchor TEXT [--end-regex RE]]
                       [--dry-run]
-  tick-issue.py set   --repo OWNER/NAME --issue N --body-file F      (whole-body rewrite)
-  tick-issue.py check --repo OWNER/NAME --issue N [--heading-regex RE] [--lane-regex RE]
+  tick_issue.py set   --repo OWNER/NAME --issue N --body-file F      (whole-body rewrite)
+  tick_issue.py check --repo OWNER/NAME --issue N [--heading-regex RE] [--lane-regex RE]
                       [--expect-headings N] [--expect-lanes N]
 
 tick (whole body):  OLD must occur exactly once in the whole body.
@@ -57,9 +57,9 @@ def gh(*args, check=True):
     try:
         proc = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
     except FileNotFoundError:
-        sys.exit("tick-issue: `gh` not found on PATH")
+        sys.exit("tick_issue: `gh` not found on PATH")
     if check and proc.returncode != 0:
-        sys.stderr.write(f"tick-issue: gh {' '.join(args[:3])} failed: {proc.stderr.strip()}\n")
+        sys.stderr.write(f"tick_issue: gh {' '.join(args[:3])} failed: {proc.stderr.strip()}\n")
         sys.exit(7)
     return proc.stdout
 
@@ -72,7 +72,7 @@ def fetch_body(repo, issue):
     except (ValueError, KeyError, TypeError):
         body = None
     if not isinstance(body, str):
-        sys.stderr.write(f"tick-issue: gh issue view printed no JSON body: {out.strip()[:120]!r}\n")
+        sys.stderr.write(f"tick_issue: gh issue view printed no JSON body: {out.strip()[:120]!r}\n")
         sys.exit(7)
     return body
 
@@ -300,7 +300,7 @@ def main(argv=None):
         print(f"REFUSED (nothing written): {exc}", file=sys.stderr)
         return 2
     except OSError as exc:
-        print(f"tick-issue: {exc}", file=sys.stderr)
+        print(f"tick_issue: {exc}", file=sys.stderr)
         return 2
 
 

@@ -9,11 +9,11 @@ GitHub and, when CI ends, sends the agent one queued message:
   paseo send <agent> --behavior queue --no-wait --prompt "<message>"
 
 The message is one line:
-  ci-wait: <repo> PR #<N> <sha>: green (<n> checks)
-  ci-wait: <repo> PR #<N> <sha>: red: <check>, <check> (cancelled), ...
-  ci-wait: <repo> PR #<N> <sha>: no CI (nothing reported on this SHA within 5m)
-  ci-wait: <repo> PR #<N> <sha>: timeout (2h; still pending: <check>, ...)
-  ci-wait: <repo> PR #<N> <sha>: error (<what failed>; log <path>)
+  ci_wait: <repo> PR #<N> <sha>: green (<n> checks)
+  ci_wait: <repo> PR #<N> <sha>: red: <check>, <check> (cancelled), ...
+  ci_wait: <repo> PR #<N> <sha>: no CI (nothing reported on this SHA within 5m)
+  ci_wait: <repo> PR #<N> <sha>: timeout (2h; still pending: <check>, ...)
+  ci_wait: <repo> PR #<N> <sha>: error (<what failed>; log <path>)
 plus "; PR head is now <sha>" when the PR moved on while CI ran.
 
 What counts as CI: every check run (Checks API), every commit status (legacy
@@ -60,17 +60,17 @@ GitHub doesn't count. The interval spreads 1/10 of the budget left above a
 [--min-interval, --max-interval]. Under the reserve it waits for the reset.
 
 Usage:
-  ci-wait.py start --pr N --sha SHA [--repo OWNER/NAME] [--setup FILE]
+  ci_wait.py start --pr N --sha SHA [--repo OWNER/NAME] [--setup FILE]
                    [--agent ID] [--no-ci-after S] [--timeout S]
                    [--min-interval S] [--max-interval S] [--error-window S]
                    [--fail-fast] [--foreground] [--no-wake]
-  ci-wait.py status [WATCH_ID] [--setup FILE]
+  ci_wait.py status [WATCH_ID] [--setup FILE]
 
   --repo     defaults to the setup file's repo.name.
   --agent    defaults to $PASEO_AGENT_ID; start refuses without one unless
              --no-wake.
-  --setup    puts the watch files under <setup file's dir>/ci-wait/, else
-             under ${XDG_CACHE_HOME:-~/.cache}/paseo-orchestration/ci-wait/.
+  --setup    puts the watch files under <setup file's dir>/ci_wait/, else
+             under ${XDG_CACHE_HOME:-~/.cache}/paseo-orchestration/ci_wait/.
              status needs the same --setup as start.
   --foreground  runs the watch in this process (tests, debugging), prints the
                 message and exits with the result's code.
@@ -78,8 +78,8 @@ Usage:
   Defaults: --no-ci-after 300, --timeout 7200, --min-interval 10,
   --max-interval 300, --error-window 600 (seconds).
 
-start prints one line: `ci-wait started: id=<watch-id> log=<path>`, or
-`ci-wait already running: id=... log=...` when a live watch for the same repo,
+start prints one line: `ci_wait started: id=<watch-id> log=<path>`, or
+`ci_wait already running: id=... log=...` when a live watch for the same repo,
 PR, SHA and agent exists (no second watcher). Each watch has <id>.json (state)
 and <id>.log (everything the watcher did) in the watch directory. status
 prints one watch as one JSON object, or with no WATCH_ID every watch, one
@@ -549,9 +549,9 @@ def send_wake(agent, message, log, sleep=time.sleep, give_up_after=DEFAULTS["tim
 
 def watch_dir(setup):
     if setup:
-        return os.path.join(os.path.dirname(os.path.abspath(setup)), "ci-wait")
+        return os.path.join(os.path.dirname(os.path.abspath(setup)), "ci_wait")
     cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
-    return os.path.join(cache, "paseo-orchestration", "ci-wait")
+    return os.path.join(cache, "paseo-orchestration", "ci_wait")
 
 
 def repo_from_setup(setup):
@@ -618,7 +618,7 @@ def create_state(directory, base, state):
 
 
 def message_for(state, result, detail, head=None):
-    text = f"ci-wait: {state['repo']} PR #{state['pr']} {state['sha']}: {result}"
+    text = f"ci_wait: {state['repo']} PR #{state['pr']} {state['sha']}: {result}"
     if result == "red":
         text += f": {detail}"
     elif result == "error":
@@ -730,7 +730,7 @@ def cmd_start(a, spawn=subprocess.Popen, clock=time.time):
     now = clock()
     existing = find_running(directory, repo, a.pr, sha, agent, now)
     if existing:
-        print(f"ci-wait already running: id={existing['id']} log={existing['log']}")
+        print(f"ci_wait already running: id={existing['id']} log={existing['log']}")
         return 0
     config = {key: getattr(a, key) for key in DEFAULTS}
     config["fail_fast"] = a.fail_fast
@@ -749,9 +749,9 @@ def cmd_start(a, spawn=subprocess.Popen, clock=time.time):
     except OSError as exc:
         write_json(state["statePath"], dict(state, status="done", result="error",
                                             message=f"couldn't start the watcher: {exc}"))
-        print(f"ci-wait: couldn't start the watcher: {exc}", file=sys.stderr)
+        print(f"ci_wait: couldn't start the watcher: {exc}", file=sys.stderr)
         return 8
-    print(f"ci-wait started: id={state['id']} log={state['log']}")
+    print(f"ci_wait started: id={state['id']} log={state['log']}")
     return 0
 
 
@@ -787,7 +787,7 @@ def build_parser():
     s.add_argument("--pr", required=True, type=int)
     s.add_argument("--sha", required=True, help="full head SHA")
     s.add_argument("--repo", help="owner/name (default: the setup file's repo.name)")
-    s.add_argument("--setup", help="setup file; watch files go next to it under ci-wait/")
+    s.add_argument("--setup", help="setup file; watch files go next to it under ci_wait/")
     s.add_argument("--agent", help="Paseo agent to wake (default: $PASEO_AGENT_ID)")
     for key, value in DEFAULTS.items():
         s.add_argument(f"--{key.replace('_', '-')}", type=int, default=value, metavar="S")
@@ -817,10 +817,10 @@ def guarded(fn):
     try:
         return fn()
     except Refuse as exc:
-        print(f"ci-wait: {exc}", file=sys.stderr)
+        print(f"ci_wait: {exc}", file=sys.stderr)
         return 2
     except OSError as exc:
-        print(f"ci-wait: {exc}", file=sys.stderr)
+        print(f"ci_wait: {exc}", file=sys.stderr)
         return 2
 
 

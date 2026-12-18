@@ -16,9 +16,9 @@ Checks per pass (reads only; never writes the state file):
     is the merger's ID). Status, updatedAt, archivedAt and labels from one
     `paseo ls --json -a -g`; pending permissions from one
     `paseo permit ls --json`.
-  - ci-wait: the merger's watches, from `ci-wait.py status --setup <setup
-    file>` (so the merger must start ci-wait with the same --setup).
-  - Test runs: every run-tests.py run, from `run-tests.py status --setup
+  - ci_wait: the merger's watches, from `ci_wait.py status --setup <setup
+    file>` (so the merger must start ci_wait with the same --setup).
+  - Test runs: every run_tests.py run, from `run_tests.py status --setup
     <setup file>` (leads and the merger start runs with the same --setup).
     An agent with a run whose `wake` is pending is waiting for that wake.
   - Git, per lane in flight with a worktree: HEAD, uncommitted entries,
@@ -49,10 +49,10 @@ and again only when its facts change:
     gets finish notices for these agents, so nothing else reports it.
   - The merger erroring (at once), not found, running with no update for
     --stall-after, or idle for --stall-after while no lane is in flight,
-    the state file doesn't say `"waveMerged": true`, and no live ci-wait
-    watch (starting, running or waking) or test run would wake it. ci-wait unreadable
+    the state file doesn't say `"waveMerged": true`, and no live ci_wait
+    watch (starting, running or waking) or test run would wake it. ci_wait unreadable
     counts as no live watch.
-  - A merger's ci-wait watch that won't wake it, once each: dead before CI
+  - A merger's ci_wait watch that won't wake it, once each: dead before CI
     ended, or CI ended and the wake was never delivered (gave up, or died
     while waking). Names the PR, SHA and the undelivered result line, so the
     orchestrator can wake the merger. Skipped when the merger started a
@@ -162,8 +162,8 @@ SETUP_KEYS = {"interval": "interval", "stall_after": "stallAfter", "notice_grace
 NOT_IN_FLIGHT = {"parked", "handed-off", "merged", "done", "closed", "abandoned", "archived"}
 RUNNING = {"running", "initializing"}
 PARENT_LABEL = "paseo.parent-agent-id"
-CI_WAIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ci-wait.py")
-RUN_TESTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-tests.py")
+CI_WAIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ci_wait.py")
+RUN_TESTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run_tests.py")
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # when the setup has no skillDir
 LIFETIME_NOTE_TRIES = 3  # passes the max-lifetime note is retried before the watcher stops anyway
 STOPPED = {"idle", "closed"}
@@ -389,14 +389,14 @@ def script_status(script, name, setup_path, runner):
 
 
 def ci_wait_watches(setup_path, agent_id, runner=subprocess.run):
-    """The agent's ci-wait watches (ci-wait works out "dead"). The only place poll reads ci-wait."""
-    return [w for w in script_status(CI_WAIT, "ci-wait", setup_path, runner) if w.get("agent") == agent_id]
+    """The agent's ci_wait watches (ci_wait works out "dead"). The only place poll reads ci_wait."""
+    return [w for w in script_status(CI_WAIT, "ci_wait", setup_path, runner) if w.get("agent") == agent_id]
 
 
 def suite_runs(setup_path, runner=subprocess.run):
-    """Every run-tests run under the setup (run-tests works out a runner that died, and marks its
-    wake failed). The only place poll reads run-tests."""
-    return script_status(RUN_TESTS, "run-tests", setup_path, runner)
+    """Every run_tests run under the setup (run_tests works out a runner that died, and marks its
+    wake failed). The only place poll reads run_tests."""
+    return script_status(RUN_TESTS, "run_tests", setup_path, runner)
 
 
 def waiting_on_runs(runs):
@@ -477,7 +477,7 @@ def lane_sort(n):
 
 
 def gather(state, cfg, setup_path, runner):
-    """Everything one pass needs from Paseo, ci-wait and git. A failed source is None and its checks skip."""
+    """Everything one pass needs from Paseo, ci_wait and git. A failed source is None and its checks skip."""
     snap = {"errors": [], "git": {}, "ciWatches": [], "testRuns": []}
     # Test runs before agents: a wake delivered between the two reads would otherwise pair an
     # old idle agent with a run that no longer says it's waiting.
@@ -618,7 +618,7 @@ def permission(findings, snap, memory, agent_id, label, now):
 
 
 def ci_wait_findings(watches, label):
-    """A merger's ci-wait watch that won't wake it: died before CI ended, or CI ended and the wake was
+    """A merger's ci_wait watch that won't wake it: died before CI ended, or CI ended and the wake was
     never delivered. Skipped when a newer watch exists for the same PR and SHA (it was restarted)."""
     out = []
     newest = {}
@@ -632,7 +632,7 @@ def ci_wait_findings(watches, label):
         what = (f"CI ended but the wake never reached the {label}: {w.get('message')}" if kind == "undelivered"
                 else f"its watcher died before CI ended, so nothing will wake the {label} for it")
         out.append(finding(f"ciwait:{w.get('id')}", kind,
-                           f"ci-wait PR #{w.get('pr')} {w.get('sha')} ({w.get('status')}): {what}"))
+                           f"ci_wait PR #{w.get('pr')} {w.get('sha')} ({w.get('status')}): {what}"))
     return out
 
 
@@ -661,13 +661,13 @@ def merger_findings(state, snap, memory, cfg, now, lanes):
     out += ci_wait_findings(watches or [], label)
     runs = snap.get("testRuns")
     out += run_findings(runs, merger, label, cfg)
-    # ci-wait or run-tests unreadable counts as nothing live: a supervisor errs towards a possible-stall report.
+    # ci_wait or run_tests unreadable counts as nothing live: a supervisor errs towards a possible-stall report.
     ci_live = any(ci_watch_kind(w) == "live" for w in watches or [])
     if (info["status"] in STOPPED and not lanes and state.get("waveMerged") is not True
             and not ci_live and merger not in waiting_on_runs(runs) and quiet >= cfg["stall_after"]):
         out.append(finding("stall:merger", f"idle@{upd}",
                            f"{label}: possible stall: idle {human(quiet)}, no lane in flight "
-                           "and no ci-wait watch or test run to wake it"))
+                           "and no ci_wait watch or test run to wake it"))
     children = sorted((cid, c) for cid, c in agents.items() if c.get("parent") == merger and not c["archived"])
     for cid, child in children:
         clabel = f"merger's {child.get('role') or 'agent'} ({short(cid)})"

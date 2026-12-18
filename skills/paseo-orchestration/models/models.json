@@ -1,5 +1,5 @@
 {
-  "about": "Shorthand -> exact Paseo spawn values. spawn-args.py and poll.py read this; agents never copy from it. `provider` is create_agent.provider exactly as list_models shows it, on the billing route Aaron chose: Claude models only on the claude harness (never pi/anthropic), the cheap models on OpenCode Go. `thinking` lists the thinkingOptionIds a spawn may use; it can be narrower than what the harness offers, to enforce a ruling. `modeId` is set only for harnesses that have modes. `available: false` makes every spawn refuse the model, with `note` as the reason. Change this file only with Aaron.",
+  "about": "Shorthand -> exact Paseo spawn values. spawn_args.py and poll.py read this; agents never copy from it. `provider` is create_agent.provider exactly as list_models shows it, on the billing route Aaron chose: Claude models only on the claude harness (never pi/anthropic), the cheap models on OpenCode Go. `thinking` lists the thinkingOptionIds a spawn may use; it can be narrower than what the harness offers, to enforce a ruling. `modeId` is set only for harnesses that have modes. `available: false` makes every spawn refuse the model, with `note` as the reason. Change this file only with Aaron.",
   "models": {
     "opus": {
       "provider": "claude/claude-opus-5-5",

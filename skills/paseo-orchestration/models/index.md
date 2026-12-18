@@ -4,7 +4,7 @@ Which model gets a piece of work. Read the rules and the picking table
 here, pick one to three candidates, then read each candidate's file in full
 before you decide. Don't read every model file.
 
-You choose a shorthand and a thinking level; `spawn-args.py` turns them
+You choose a shorthand and a thinking level; `spawn_args.py` turns them
 into exact spawn values from `models.json` and refuses a model or level it
 doesn't allow. Never write a provider string yourself. After a spawn, check
 that the `create_agent` response shows the provider and thinking the script

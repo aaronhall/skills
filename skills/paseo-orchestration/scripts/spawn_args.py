@@ -7,9 +7,9 @@ section lists. Nobody hand-writes one. The output is one JSON object whose
 keys are Paseo MCP tool names; paste each value into that tool as is.
 
 Usage:
-  spawn-args.py workspace --setup <setup.json> --wave-branch <W> [--issue <N>]
-  spawn-args.py spawn --setup <setup.json> --role <role> [role arguments]
-  spawn-args.py handoff [--issue <N> --pr <P> --head <sha> --lead <agentId>]
+  spawn_args.py workspace --setup <setup.json> --wave-branch <W> [--issue <N>]
+  spawn_args.py spawn --setup <setup.json> --role <role> [role arguments]
+  spawn_args.py handoff [--issue <N> --pr <P> --head <sha> --lead <agentId>]
                 [--last [--parked <N,...>]]
 
 workspace: `create_workspace` arguments (worktree, branch-off, based on
@@ -94,7 +94,7 @@ handoff: the one-line hand-off message for the merger, as plain text (not
   final hand-off and `--parked` names issues that won't come. `--last`
   alone (no lane) is a final hand-off after the last lane was parked.
   Pipe it to send.py:
-    spawn-args.py handoff … | send.py --setup <S> --to <merger agentId>
+    spawn_args.py handoff … | send.py --setup <S> --to <merger agentId>
         --kind HANDOFF --message-file -
 
 Output: one JSON object on stdout: {"create_workspace": {...}},
@@ -106,7 +106,7 @@ role doesn't take, or a --model/--thinking models.json doesn't allow
 stage this spawn needs, a stage numbered with a non-integer, a package
 model or thinking models.json doesn't allow, or models.json unreadable or
 malformed (nothing written) | 4 notes file, merge-log or reviews directory
-couldn't be created or checked. Errors are one `spawn-args: ...` line on
+couldn't be created or checked. Errors are one `spawn_args: ...` line on
 stderr.
 """
 import argparse
@@ -602,11 +602,11 @@ def render_handoff(args):
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        self.exit(2, f"spawn-args: {message}\n")
+        self.exit(2, f"spawn_args: {message}\n")
 
 
 def build_parser():
-    p = Parser(prog="spawn-args.py", description="Render Paseo spawn arguments for a role.")
+    p = Parser(prog="spawn_args.py", description="Render Paseo spawn arguments for a role.")
     sub = p.add_subparsers(dest="cmd", required=True, parser_class=Parser)
 
     ws = sub.add_parser("workspace")
@@ -642,13 +642,13 @@ def main(argv=None):
     try:
         out = render(args)
     except Refuse as e:
-        sys.stderr.write(f"spawn-args: {e}\n")
+        sys.stderr.write(f"spawn_args: {e}\n")
         return 2
     except SetupError as e:
-        sys.stderr.write(f"spawn-args: {e}\n")
+        sys.stderr.write(f"spawn_args: {e}\n")
         return 3
     except WriteError as e:
-        sys.stderr.write(f"spawn-args: {e}\n")
+        sys.stderr.write(f"spawn_args: {e}\n")
         return 4
     sys.stdout.write((out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)) + "\n")
     return 0

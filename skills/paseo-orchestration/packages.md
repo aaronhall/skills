@@ -7,7 +7,7 @@ package, for example "package A @xhigh for every lane in wave 1".
 
 - At the start of a run, the orchestrator writes the package's models
   into the setup file as shorthands (`setup-schema.md`) and confirms the
-  table with Aaron once. `spawn-args.py` resolves each shorthand through
+  table with Aaron once. `spawn_args.py` resolves each shorthand through
   `models/models.json`.
 - A thinking level written as a choice (`high | xhigh`) is a question for
   Aaron at that point.

@@ -4,14 +4,14 @@
 The agent starts a run and ends its turn. The suite runs detached, however
 long it takes, and when it ends the runner sends the agent one queued Paseo
 message pointing at the result. Nothing waits inside a turn, so no harness's
-tool-call limit matters (v2-planning.md, "gate.py is now run-tests.py").
+tool-call limit matters (v2-planning.md, "gate.py is now run_tests.py").
 
 Usage:
-  run-tests.py start    --setup <setup.json> --lane <N> --gate fast|slow
+  run_tests.py start    --setup <setup.json> --lane <N> --gate fast|slow
                         [--worktree <path>] [--agent <ID> | --no-wake]
-  run-tests.py status   (--id <run-id> | --setup <setup.json>)
-  run-tests.py stop     --id <run-id>
-  run-tests.py teardown --setup <setup.json> --lane <N> [--worktree <path>]
+  run_tests.py status   (--id <run-id> | --setup <setup.json>)
+  run_tests.py stop     --id <run-id>
+  run_tests.py teardown --setup <setup.json> --lane <N> [--worktree <path>]
                         [--max-seconds 540]
 
 start     Runs `gates.fast` or `gates.slow` from the setup file with /bin/sh,
@@ -47,7 +47,7 @@ teardown  Runs `gates.cleanupEvidence`, then `gates.teardown`, then
 The wake: when the run ends (passed, failed or stopped) the runner sends one
 line, `paseo send <agent> --behavior queue --no-wait`, without
 PASEO_AGENT_ID (it would make the message look self-sent):
-  run-tests.py: lane 12 slow gate passed (exit 0; 412 passed, 3 skipped; 14m 3s).
+  run_tests.py: lane 12 slow gate passed (exit 0; 412 passed, 3 skipped; 14m 3s).
   Result: python3 <this script> status --id <run-id>
 Before every attempt it inspects the agent, and never messages one that's
 archived (a message would revive it) or gone. A failed send is retried after
@@ -60,12 +60,12 @@ archived (a message would revive it) or gone. A failed send is retried after
              still waiting (poll.py reports this)
 
 Files:
-- Per run, under <directory of the setup file>/run-tests/: <id>.json, the
+- Per run, under <directory of the setup file>/run_tests/: <id>.json, the
   run's state (command, worktree, agent, runner pid, start and end times,
   exit code, wake), written atomically and read back; and <id>.log. Every
   run gets a new log, created exclusively and never reused (a reused log
   nearly produced a false green in cobrowser).
-- Host-wide, under <home>/.cache/paseo-orchestration/run-tests/ (home from
+- Host-wide, under <home>/.cache/paseo-orchestration/run_tests/ (home from
   the password database, never from $HOME or $XDG_CACHE_HOME, so every
   harness and environment on the host shares them): slow.lock, the
   slow-gate lock shared by every repo and lane this user runs on this host;
@@ -121,7 +121,7 @@ STOP_EXTRA_SECONDS = 5.0  # how long past the grace period `stop` waits for the 
 TAIL_LINES = 15
 TEARDOWN_TAIL_LINES = 20
 SCAN_BYTES = 256 * 1024   # how much of the log's end to search for summaries
-RUN_DIR = "run-tests"      # under the setup file's directory
+RUN_DIR = "run_tests"      # under the setup file's directory
 WAKE_RETRY_DELAYS = (5, 20, 60)
 WAKE_RETRY_EVERY = 300
 WAKE_GIVE_UP = 3600       # seconds of retrying before the wake counts as failed
@@ -158,7 +158,7 @@ class Stopped(Exception):
 def host_dir():
     """Fixed per user, never from env vars: every harness on the host shares one lock."""
     home = pwd.getpwuid(os.getuid()).pw_dir
-    return os.path.join(home, ".cache", "paseo-orchestration", "run-tests")
+    return os.path.join(home, ".cache", "paseo-orchestration", "run_tests")
 
 
 def index_path(rid):
@@ -396,7 +396,7 @@ def wake_message(state):
     facts.append(human(state["endedAt"] - state["createdAt"]))
     if state.get("reason"):
         facts.append(state["reason"])
-    return (f"run-tests.py: lane {state['lane']} {state['gate']} gate {state['status']} "
+    return (f"run_tests.py: lane {state['lane']} {state['gate']} gate {state['status']} "
             f"({'; '.join(facts)}). Result: python3 {os.path.abspath(__file__)} status --id {state['id']}")
 
 
@@ -551,7 +551,7 @@ def run_command(state, state_path, log_fd):
                 lock_fd = take_slow_lock(state, state_path)
             state.update(status="running", startedAt=now())
             write_state(state_path, state)
-            os.write(log_fd, f"[run-tests.py] {state['id']}: {state['command']}\n".encode())
+            os.write(log_fd, f"[run_tests.py] {state['id']}: {state['command']}\n".encode())
             env = dict(os.environ, PASEO_ORCH_LANE=str(state["lane"]),
                        PASEO_ORCH_TEST_RUN=state["id"])
             # Block SIGTERM until ctl["child"] is set, so a stop can't land in
@@ -570,18 +570,18 @@ def run_command(state, state_path, log_fd):
             write_state(state_path, state)
             code = wait_child(child, ctl)
         except Stopped:
-            reason = "stopped by run-tests.py stop before the command started"
+            reason = "stopped by run_tests.py stop before the command started"
         except OSError as e:
             reason = f"couldn't run the command: {e}"
         if ctl["stopped"] and reason is None:
-            reason = "stopped by run-tests.py stop"
+            reason = "stopped by run_tests.py stop"
         elif code is not None and code < 0:
             reason = f"killed by signal {-code}"
         state.update(status="passed" if code == 0 and not ctl["stopped"] else "failed",
                      exitCode=code, endedAt=now())
         if reason:
             state["reason"] = reason
-        os.write(log_fd, (f"[run-tests.py] {state['status']}, exit code {code}, after "
+        os.write(log_fd, (f"[run_tests.py] {state['status']}, exit code {code}, after "
                           f"{int(state['endedAt'] - state['createdAt'])}s\n").encode())
         write_state(state_path, state)
     finally:
@@ -649,7 +649,7 @@ def check_agent(agent, runner=subprocess.run):
 def wake(state, state_path, log_fd, sleep=time.sleep, runner=subprocess.run):
     """Send the agent the result line, retried with backoff. Saves are best-effort: nothing stops the wake."""
     def log(text):
-        os.write(log_fd, f"[run-tests.py] {text}\n".encode())
+        os.write(log_fd, f"[run_tests.py] {text}\n".encode())
 
     def save(**fields):
         state.update(fields)
@@ -700,7 +700,7 @@ def cmd_list(setup_path):
             state = current(os.path.join(run_dir, name))
             line = json.dumps(summary(state, brief=True))
         except (Fail, KeyError, TypeError) as e:
-            print(f"run-tests.py: skipping {name}: {e!r}", file=sys.stderr)
+            print(f"run_tests.py: skipping {name}: {e!r}", file=sys.stderr)
             continue
         print(line)
     return 0
@@ -737,7 +737,7 @@ def run_step(key, command, worktree, env, budget, log, log_fd):
 
     No pipe: a background process the step leaves behind can hold its
     stdout open for as long as it likes without holding us up."""
-    os.write(log_fd, f"[run-tests.py] {key}: {command}\n".encode())
+    os.write(log_fd, f"[run_tests.py] {key}: {command}\n".encode())
     start = os.fstat(log_fd).st_size
     if budget <= 0:
         return {"exitCode": None, "timedOut": True, "output": []}
@@ -812,7 +812,7 @@ def positive_int(text):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="run-tests.py", description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(prog="run_tests.py", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("start", "teardown"):
         p = sub.add_parser(name)
@@ -843,7 +843,7 @@ def main(argv=None):
             return cmd_teardown(args)
         return supervise(args.state)
     except Fail as e:
-        print(f"run-tests.py: {e}", file=sys.stderr)
+        print(f"run_tests.py: {e}", file=sys.stderr)
         return e.code
 
 

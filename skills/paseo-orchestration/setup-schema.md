@@ -7,11 +7,11 @@ never assume where it lives.
 
 Everything the skill generates lives in `.pi/paseo-orchestration/`, next
 to the setup file, so it moves with it if B5 moves it:
-`notes/<N>.md` (leads' notes, created by `spawn-args.py`), `reviews/`
+`notes/<N>.md` (leads' notes, created by `spawn_args.py`), `reviews/`
 (review files, unless `reviews.committed` is true), `merge-log/`,
 `wave-state.json` (the orchestrator's state, `poll.py`'s default), and
-each script's own files under `<script>/` (`run-tests/`, `ci-wait/`, `poll/`).
-`run-tests.py`'s slow-gate lock is the one exception: it's host-wide, under
+each script's own files under `<script>/` (`run_tests/`, `ci_wait/`, `poll/`).
+`run_tests.py`'s slow-gate lock is the one exception: it's host-wide, under
 `~/.cache/paseo-orchestration/`.
 
 ```json
@@ -68,7 +68,7 @@ command-line flags override it.
   per stage, under `stages`, not in `roles`. Scouts and implementers
   aren't in the package: their spawner passes `--model` and `--thinking`.
 - `model` is a shorthand from `models/models.json`, and `thinking` one of
-  the levels it allows there. `spawn-args.py` resolves both into the
+  the levels it allows there. `spawn_args.py` resolves both into the
   exact provider, thinking and mode, and refuses anything else.
 - `package.issues.<N>` holds Aaron's per-issue choices. For a spawn about
   issue N, a role's entry there wins over `package.roles`, and its

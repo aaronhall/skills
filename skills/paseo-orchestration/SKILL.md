@@ -33,15 +33,15 @@ model-agnostic: the package says which model fills each one.
 | `roles/feedback-collector.md` | feedback collector | Logs lessons and complaints from any agent. Never replies. |
 | `packages.md` | you | Named role-to-model maps and review-loop shapes. |
 | `models/index.md` | scoper, lead | Which model suits which work, with one file per model under `models/`. |
-| `models/models.json` | scripts | Model shorthands and their exact spawn values. `spawn-args.py` resolves every spawn's model through it. |
+| `models/models.json` | scripts | Model shorthands and their exact spawn values. `spawn_args.py` resolves every spawn's model through it. |
 | `setup-schema.md` | you, scripts | The setup file's fields. A draft until the run-files session (B5). |
-| `scripts/tick-issue.py` | anyone editing an issue body | The only way to edit an issue body. Verifies before and after writing. |
+| `scripts/tick_issue.py` | anyone editing an issue body | The only way to edit an issue body. Verifies before and after writing. |
 | `scripts/send.py` | everyone | The only way one agent messages another. Queued, with no finish notice. |
-| `scripts/spawn-args.py` | every role that spawns | Renders `create_workspace` and `create_agent` arguments, with the model from the package, and the lane hand-off message. |
+| `scripts/spawn_args.py` | every role that spawns | Renders `create_workspace` and `create_agent` arguments, with the model from the package, and the lane hand-off message. |
 | `scripts/poll.py` | you | Watches the wave in code and wakes you only when something needs action, including agents that errored, wait on a permission, or went idle without reporting. Replaces the heartbeat. |
-| `scripts/run-tests.py` | leads, mergers | Runs a gate in the background and wakes the agent that started it when the run ends, so the agent ends its turn meanwhile. Slow gates take turns host-wide. |
+| `scripts/run_tests.py` | leads, mergers | Runs a gate in the background and wakes the agent that started it when the run ends, so the agent ends its turn meanwhile. Slow gates take turns host-wide. |
 | `scripts/sync.py` | merger | Brings a lane's branch up to date with the wave branch, resolves add-only conflicts in docs and lockfiles, and reports the landed side. |
-| `scripts/ci-wait.py` | merger | Waits for CI on an exact head SHA in the background, then wakes the agent through Paseo. |
+| `scripts/ci_wait.py` | merger | Waits for CI on an exact head SHA in the background, then wakes the agent through Paseo. |
 
 Resolve this directory to an absolute path once (the directory containing
 this `SKILL.md`, symlinks resolved) and record it as `skillDir` in the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for run-tests.py.  Run:  python3 -m unittest -v test_run_tests.py  (from this dir)
+"""Tests for run_tests.py.  Run:  python3 -m unittest -v test_run_tests.py  (from this dir)
 
 `start` launches a real detached runner process; the runner's own code is
 covered by calling rt.supervise() in-process (see Supervise). Every test runs
@@ -8,7 +8,6 @@ message a real agent.
 """
 import contextlib
 import fcntl
-import importlib.util
 import io
 import json
 import os
@@ -22,10 +21,9 @@ import time
 import unittest
 from unittest import mock
 
+import run_tests as rt
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location("run_tests", os.path.join(HERE, "run-tests.py"))
-rt = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(rt)
 
 HOST_DIR = rt.host_dir  # the real one, before tests patch it
 PYTEST_LINE = "=========== 3 passed, 1 skipped in 0.21s ==========="
@@ -90,7 +88,7 @@ def read_pid(path, seconds=5.0):
 
 class RunTestsTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="run-tests-test-")
+        self.tmp = tempfile.mkdtemp(prefix="run_tests-test-")
         self.wt = os.path.join(self.tmp, "wt")
         os.mkdir(self.wt)
         self.setup_dir = os.path.join(self.tmp, "pi")
@@ -118,7 +116,7 @@ class RunTestsTest(unittest.TestCase):
     def tearDown(self):
         for fd in self.held:
             os.close(fd)
-        run_dir = os.path.join(self.setup_dir, "run-tests")
+        run_dir = os.path.join(self.setup_dir, "run_tests")
         for name in os.listdir(run_dir) if os.path.isdir(run_dir) else []:
             if name.endswith(".json"):
                 try:
@@ -169,7 +167,7 @@ class RunTestsTest(unittest.TestCase):
         return data
 
     def state_path(self, rid):
-        return os.path.join(self.setup_dir, "run-tests", rid + ".json")
+        return os.path.join(self.setup_dir, "run_tests", rid + ".json")
 
     def hold_slow_lock(self, holder_id="3-slow-20261216T000000Z-abcdef"):
         path = os.path.join(rt.host_dir(), "slow.lock")
@@ -215,7 +213,7 @@ class Start(RunTestsTest):
         """The caller's whole process group is killed once start returns, like a turn ending."""
         self.write_setup(fast="sleep 1; echo survived")
         wrapper = ("import importlib.util, sys\n"
-                   f"s = importlib.util.spec_from_file_location('g', {os.path.join(HERE, 'run-tests.py')!r})\n"
+                   f"s = importlib.util.spec_from_file_location('g', {os.path.join(HERE, 'run_tests.py')!r})\n"
                    "g = importlib.util.module_from_spec(s); s.loader.exec_module(g)\n"
                    f"g.host_dir = lambda: {self.host!r}\n"
                    "sys.exit(g.main(sys.argv[1:]))\n")
@@ -235,8 +233,8 @@ class Start(RunTestsTest):
     def test_existing_log_is_never_reused(self):
         self.write_setup(fast="true")
         rid = "7-fast-20261216T000000Z-000000"
-        os.makedirs(os.path.join(self.setup_dir, "run-tests"))
-        log = os.path.join(self.setup_dir, "run-tests", rid + ".log")
+        os.makedirs(os.path.join(self.setup_dir, "run_tests"))
+        log = os.path.join(self.setup_dir, "run_tests", rid + ".log")
         with open(log, "w") as f:
             f.write("old green output\n")
         with mock.patch.object(rt, "new_id", return_value=rid):
@@ -534,7 +532,7 @@ class SlowLock(RunTestsTest):
         with mock.patch.dict(os.environ, {"HOME": "/nowhere", "XDG_CACHE_HOME": "/nowhere"}):
             path = HOST_DIR()
         self.assertFalse(path.startswith("/nowhere"))
-        self.assertTrue(path.endswith(os.path.join(".cache", "paseo-orchestration", "run-tests")))
+        self.assertTrue(path.endswith(os.path.join(".cache", "paseo-orchestration", "run_tests")))
 
     def test_parallel_slow_setup_skips_the_lock(self):
         self.write_setup(slow="true", parallelSlow=True)
@@ -580,7 +578,7 @@ class Stop(RunTestsTest):
         cmd_pid = read_pid(pidfile)
         code, data, _ = self.run_main("stop", "--id", run["id"])
         self.assertEqual((code, data["status"], data["reason"]),
-                         (1, "failed", "stopped by run-tests.py stop"))
+                         (1, "failed", "stopped by run_tests.py stop"))
         self.assertTrue(pid_gone(cmd_pid))
 
     def test_stop_a_queued_run(self):
@@ -607,7 +605,7 @@ class Stop(RunTestsTest):
             time.sleep(0.2)
             code, data, _ = self.run_main("stop", "--id", run["id"])
         self.assertEqual((code, data["status"], data["exitCode"]), (1, "failed", -9))
-        self.assertEqual(data["reason"], "stopped by run-tests.py stop")
+        self.assertEqual(data["reason"], "stopped by run_tests.py stop")
         _, data, _ = self.wait(run["id"], woken=True)
         self.assertEqual(data["wake"], "delivered")
 
@@ -630,7 +628,7 @@ class Supervise(RunTestsTest):
 
     def make_run(self, command, lock=False, worktree=None):
         rid = rt.new_id(7, "slow" if lock else "fast")
-        run_dir = os.path.join(self.setup_dir, "run-tests")
+        run_dir = os.path.join(self.setup_dir, "run_tests")
         os.makedirs(run_dir, exist_ok=True)
         path = os.path.join(run_dir, rid + ".json")
         os.close(rt.new_log(os.path.join(run_dir, rid + ".log")))
@@ -705,7 +703,7 @@ class Supervise(RunTestsTest):
         self.assertEqual(rt.supervise(path), 1)
         timer.join()
         state = rt.read_state(path)
-        self.assertEqual((state["exitCode"], state["reason"]), (-15, "stopped by run-tests.py stop"))
+        self.assertEqual((state["exitCode"], state["reason"]), (-15, "stopped by run_tests.py stop"))
 
     def test_sigterm_ignored_by_the_command_is_escalated_by_the_runner(self):
         path = self.make_run("trap '' TERM; while :; do sleep 0.05; done")
@@ -718,7 +716,7 @@ class Supervise(RunTestsTest):
         self.assertEqual(rt.supervise(path), 1)
         timer.join()
         state = rt.read_state(path)
-        self.assertEqual((state["exitCode"], state["reason"]), (-9, "stopped by run-tests.py stop"))
+        self.assertEqual((state["exitCode"], state["reason"]), (-9, "stopped by run_tests.py stop"))
         self.assertLess(time.monotonic() - began, 3)
 
     def test_a_second_stop_does_not_restart_the_grace_period(self):
@@ -754,7 +752,7 @@ class Supervise(RunTestsTest):
         with mock.patch.object(rt.subprocess, "Popen", popen_with_a_stop_mid_way):
             self.assertEqual(rt.supervise(path), 1)
         state = rt.read_state(path)
-        self.assertEqual((state["exitCode"], state["reason"]), (-15, "stopped by run-tests.py stop"))
+        self.assertEqual((state["exitCode"], state["reason"]), (-15, "stopped by run_tests.py stop"))
         self.assertIsInstance(state["childPid"], int)
 
     def test_missing_worktree_records_why(self):
@@ -792,8 +790,8 @@ class Wake(RunTestsTest):
         self.assertTrue(calls[0].startswith(f"agent-env=unset inspect {AGENT} --json"))
         send = calls[1]
         self.assertTrue(send.startswith(f"agent-env=unset send {AGENT} --behavior queue --no-wait --prompt "))
-        self.assertIn("run-tests.py: lane 7 fast gate passed (exit 0; 3 passed, 1 skipped; ", send)
-        self.assertIn(f"Result: python3 {os.path.join(HERE, 'run-tests.py')} status --id {run['id']}", send)
+        self.assertIn("run_tests.py: lane 7 fast gate passed (exit 0; 3 passed, 1 skipped; ", send)
+        self.assertIn(f"Result: python3 {os.path.join(HERE, 'run_tests.py')} status --id {run['id']}", send)
         self.assertEqual(load(self.state_path(run["id"]))["message"], send.split("--prompt ", 1)[1])
         self.assertIn(f"woke {AGENT} (attempt 1)", slurp(run["log"]))
 
@@ -805,7 +803,7 @@ class Wake(RunTestsTest):
         self.assertEqual(data["wake"], "delivered")
         # The stop can land before or after the command starts (exit -15, or no exit code).
         self.assertIn("fast gate failed (", self.sends()[0])
-        self.assertIn("stopped by run-tests.py stop", self.sends()[0])
+        self.assertIn("stopped by run_tests.py stop", self.sends()[0])
 
     def test_agent_flag_overrides_the_environment(self):
         other = "99999999-8888-7777-6666-555555555555"
@@ -835,7 +833,7 @@ class Wake(RunTestsTest):
                                          "--gate", "fast", "--worktree", self.wt)
         self.assertEqual(code, 2)
         self.assertIn("no agent to wake", err)
-        self.assertFalse(os.path.exists(os.path.join(self.setup_dir, "run-tests")))
+        self.assertFalse(os.path.exists(os.path.join(self.setup_dir, "run_tests")))
 
     def test_agent_and_no_wake_are_exclusive(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
@@ -964,12 +962,12 @@ class WakeInProcess(RunTestsTest):
 
     def test_message_without_exit_code_or_counts(self):
         state, _, _ = self.ended_run(status="failed", exitCode=None, endedAt=1000.0 + 3725,
-                                     reason="stopped by run-tests.py stop before the command started")
+                                     reason="stopped by run_tests.py stop before the command started")
         with open(state["log"], "w") as f:
             f.write("nothing parseable\n")
         self.assertEqual(rt.wake_message(state).split(". Result:")[0],
-                         "run-tests.py: lane 7 fast gate failed (no exit code; 1h 2m; "
-                         "stopped by run-tests.py stop before the command started)")
+                         "run_tests.py: lane 7 fast gate failed (no exit code; 1h 2m; "
+                         "stopped by run_tests.py stop before the command started)")
 
     def test_human_durations(self):
         self.assertEqual([rt.human(s) for s in (59, 63, 3725)], ["59s", "1m 3s", "1h 2m"])
@@ -982,7 +980,7 @@ class Listing(RunTestsTest):
         b = self.start("slow", lane=8)
         for run in (a, b):
             self.wait(run["id"], woken=True)
-        with open(os.path.join(self.setup_dir, "run-tests", "junk.json"), "w") as f:
+        with open(os.path.join(self.setup_dir, "run_tests", "junk.json"), "w") as f:
             f.write("{nope")
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -1001,7 +999,7 @@ class Listing(RunTestsTest):
         self.assertEqual((code, data), (0, None))
 
     def test_unlistable_run_directory_exits_2(self):
-        with open(os.path.join(self.setup_dir, "run-tests"), "w") as f:
+        with open(os.path.join(self.setup_dir, "run_tests"), "w") as f:
             f.write("a file, not a directory")
         code, _, err = self.run_main("status", "--setup", self.setup_path)
         self.assertEqual((code, "can't list" in err), (2, True))
@@ -1083,7 +1081,7 @@ class Teardown(RunTestsTest):
         self.write_setup(fast="true")
         code, data, _ = self.teardown()
         self.assertEqual((code, data["teardown"]), (0, None))
-        self.assertFalse(os.path.exists(os.path.join(self.setup_dir, "run-tests")))
+        self.assertFalse(os.path.exists(os.path.join(self.setup_dir, "run_tests")))
 
     def test_timeout_kills_the_step_and_skips_the_rest(self):
         pidfile = os.path.join(self.tmp, "td.pid")
@@ -1108,7 +1106,7 @@ class Teardown(RunTestsTest):
         self.assertLess(elapsed, 2)
 
     def test_step_that_deletes_the_log_still_prints_json(self):
-        self.write_setup(teardown="rm ../pi/run-tests/*-teardown-*.log; echo gone", cleanupEvidence=None)
+        self.write_setup(teardown="rm ../pi/run_tests/*-teardown-*.log; echo gone", cleanupEvidence=None)
         code, data, _ = self.teardown()
         self.assertEqual((code, data["teardown"]), (0, {"exitCode": 0, "output": []}))
 

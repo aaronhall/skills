@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for tick-issue.py.  Run:  python3 -m unittest -v test_tick_issue.py  (from this dir)"""
-import importlib.util
+"""Tests for tick_issue.py.  Run:  python3 -m unittest -v test_tick_issue.py  (from this dir)"""
 import io
 import json
 import os
@@ -12,10 +11,9 @@ import tempfile
 import unittest
 from unittest import mock
 
+import tick_issue as ti
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location("tick_issue", os.path.join(HERE, "tick-issue.py"))
-ti = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ti)
 
 OLD = "  - [x] claimed\n  - [ ] PR open"
 NEW = "  - [x] claimed\n  - [x] PR open"
@@ -305,7 +303,7 @@ class Commands(unittest.TestCase):
         fake = FakeIssue(FIXTURE)
         code, _, err, _ = self.run_main(fake, "tick", "--old-file", "/nonexistent/old.md", "--new", NEW)
         self.assertEqual(code, 2)
-        self.assertIn("tick-issue: ", err)
+        self.assertIn("tick_issue: ", err)
         self.assertIn("/nonexistent/old.md", err)
         self.assertEqual(fake.writes, 0)
 
@@ -391,7 +389,7 @@ class GhPlumbing(unittest.TestCase):
     """The real gh(), fetch_body() and write_body(), against a fake `gh` first on PATH."""
 
     def setUp(self):
-        self.dir = tempfile.mkdtemp(prefix="tick-issue-gh-")
+        self.dir = tempfile.mkdtemp(prefix="tick_issue-gh-")
         self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         self.bin = os.path.join(self.dir, "bin")
         self.tmp = os.path.join(self.dir, "tmp")
@@ -441,7 +439,7 @@ class GhPlumbing(unittest.TestCase):
                 self.assertRaises(SystemExit) as cm:
             ti.main(list(Commands.TICK[:1]) + ["--repo", "o/r", "--issue", "26", *Commands.TICK[1:]])
         self.assertEqual(cm.exception.code, 7)
-        self.assertEqual(err.getvalue().strip(), "tick-issue: gh --repo o/r issue failed: HTTP 502: Bad Gateway")
+        self.assertEqual(err.getvalue().strip(), "tick_issue: gh --repo o/r issue failed: HTTP 502: Bad Gateway")
         self.assertEqual(self.body(), FIXTURE)
 
     def test_view_output_without_a_json_body_exits_7_in_one_line(self):
@@ -451,20 +449,20 @@ class GhPlumbing(unittest.TestCase):
                     contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as cm:
                 ti.fetch_body("o/r", 26)
             self.assertEqual(cm.exception.code, 7)
-            self.assertEqual(err.getvalue(), f"tick-issue: gh issue view printed no JSON body: {printed!r}\n")
+            self.assertEqual(err.getvalue(), f"tick_issue: gh issue view printed no JSON body: {printed!r}\n")
 
     def test_gh_missing_from_path_exits_with_a_message(self):
         os.environ["PATH"] = os.path.join(self.dir, "empty")
         with self.assertRaises(SystemExit) as cm:
             ti.fetch_body("o/r", 26)
-        self.assertEqual(cm.exception.code, "tick-issue: `gh` not found on PATH")
+        self.assertEqual(cm.exception.code, "tick_issue: `gh` not found on PATH")
 
     def test_gh_failure_is_ignored_when_check_is_off(self):
         os.environ["FAKE_GH_FAIL"] = "view"
         self.assertEqual(ti.gh("--repo", "o/r", "issue", "view", "26", check=False), "")
 
     def test_runs_as_main_and_exits_with_mains_code(self):
-        argv = [os.path.join(HERE, "tick-issue.py"), "check", "--repo", "o/r", "--issue", "26", "--expect-lanes", "4"]
+        argv = [os.path.join(HERE, "tick_issue.py"), "check", "--repo", "o/r", "--issue", "26", "--expect-lanes", "4"]
         with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out, \
                 self.assertRaises(SystemExit) as cm:
             runpy.run_path(argv[0], run_name="__main__")

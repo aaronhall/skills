@@ -67,9 +67,9 @@ way it learns anything from you.
      --kind QUESTION`, then end your turn. Resolve so both intents
      survive.
    - After a conflict you resolved by hand: run both gates on the
-     combined code through `run-tests.py`, ending your turn while they run
+     combined code through `run_tests.py`, ending your turn while they run
      (`common.md`), and tear down.
-     Then spawn a merge reviewer in your workspace with `spawn-args.py
+     Then spawn a merge reviewer in your workspace with `spawn_args.py
      spawn --role merge-reviewer` (the report's SHAs, the conflicted
      files, `--landed` per landed PR, and `--gate-log` per gate log), and
      end your turn. It sends you its verdict as a `HANDOFF`; go on only
@@ -77,8 +77,8 @@ way it learns anything from you.
    - Push with the report's `push_command`
      (`--force-with-lease=<branch>:<old head>`). A lease failure means
      someone else pushed: escalate.
-   - Run `scripts/ci-wait.py start --setup <setup file> --pr <PR> --sha
-     <head SHA>` and end your turn. It wakes you with one `ci-wait:` line
+   - Run `scripts/ci_wait.py start --setup <setup file> --pr <PR> --sha
+     <head SHA>` and end your turn. It wakes you with one `ci_wait:` line
      when CI on that exact SHA ends: `green`, `red: <checks>`, `no CI`,
      `timeout` or `error`. Never trust "latest run green".
    - If the line says the PR head moved, the result is stale: fetch and
@@ -98,7 +98,7 @@ way it learns anything from you.
    cheap.
 5. When every issue in the wave is merged or parked: drop parked issues'
    `Closes` lines from the wave PR, mark it ready, and wait for its CI on
-   the final head (`ci-wait.py`, with the wave PR's number). Then send
+   the final head (`ci_wait.py`, with the wave PR's number). Then send
    the orchestrator a `REPORT` (`--message-file`): the wave PR and its CI
    result, then one line per PR in merge order (PR, old head, merged
    head, conflicts or `none`, leads consulted, CI result), then cleanup

@@ -49,7 +49,9 @@ happens in its own session.
   (G9), how the scoper sizes work (R3), and the run files' size, location
   and context cost (B5, which includes where the setup file lives).
 - **Scripts:** written, reviewed and live-checked (2026-12-16); see
-  "Scripts for the scripts agent" below.
+  "Scripts for the scripts agent" below. The four hyphenated scripts were
+  renamed to underscore names (PEP 8) on 2026-12-18: `ci_wait.py`,
+  `run_tests.py`, `spawn_args.py` and `tick_issue.py`.
 - **Models (2026-12-17; details under F1):**
   - A model usage guide for leads, built from the profiling research:
     `models/index.md` (rules, a picking table, costs) and a "when to use
@@ -57,7 +59,7 @@ happens in its own session.
     files. Spark is removed; Ember is added, connected to pi, and allowed
     only at `xhigh` and `max`. Ember has never been spawned yet.
   - `models/models.json` maps shorthands to exact spawn values, and
-    `spawn-args.py` resolves every spawn through it. The setup file holds
+    `spawn_args.py` resolves every spawn through it. The setup file holds
     shorthands only. Aaron picks lead and reviewer models per run
     (packages are presets) and per issue (`package.issues`); the spawner
     picks each scout's and implementer's model. Spawns carry `model=` and
@@ -101,7 +103,7 @@ happens in its own session.
       Paseo? Also unverified: whether Paseo-spawned pi agents get Paseo's
       MCP tools (package C runs leads and the merger on pi; on the
       macbook pi loads MCP through `pi-mcp-adapter`).
-    - **`gate.py` is now `run-tests.py` (Aaron, 2026-12-18).** Its
+    - **`gate.py` is now `run_tests.py` (Aaron, 2026-12-18).** Its
       chunked `wait` existed so a lead's turn wouldn't end mid-gate and
       fire a finish notice; nobody gets finish notices now. The agent
       starts a run and ends its turn, and the runner wakes it with one
@@ -124,7 +126,7 @@ happens in its own session.
       `poll.py` reads runs before agents, and a run with no result after
       `--test-run-max` (2 h) is reported. Left as known: a `paseo send`
       that times out but was delivered is retried (a duplicate wake), and
-      `ci-wait.py` still has no archived-agent check.
+      `ci_wait.py` still has no archived-agent check.
     - **Move `.pi/paseo-orchestration` to `.paseo-orchestration` in the
       project root.** The state directory is named after the pi harness.
   - **Explore a mechanism for stuck agents (Aaron, 2026-12-16).** The
@@ -390,7 +392,7 @@ against the throwaway private repo `aaronhall/paseo-orch-scratch` and the
 real Paseo daemon (0.21.3). The setup-file fields they read are in
 `skills/paseo-orchestration/setup-schema.md` (a draft for B5).
 
-- `spawn-args.py`: renders `create_workspace`, `create_agent` and
+- `spawn_args.py`: renders `create_workspace`, `create_agent` and
   hand-off arguments for every role, helpers included (R10). Every role
   that spawns uses it, so a model can only come from the package.
 - `poll.py`: replaces the heartbeat (R2). Paseo schedules can only prompt
@@ -398,7 +400,7 @@ real Paseo daemon (0.21.3). The setup-file fields they read are in
   `paseo send --behavior queue` only when something needs it. Never
   messages an orchestrator that's archived or no longer `owner` (R1).
 - `gate.py`: background gate runner, host-wide slow lock (R9). Renamed
-  `run-tests.py` (2026-12-18), and it now wakes the agent that started
+  `run_tests.py` (2026-12-18), and it now wakes the agent that started
   the run instead of being waited on.
 - `nit-guard.py`: **parked** (Aaron, 2026-12-16) in
   `docs/paseo-orchestration/parked/`, unwired. It guessed comment syntax
@@ -408,7 +410,7 @@ real Paseo daemon (0.21.3). The setup-file fields they read are in
 - `sync.py`: pre-merge sync (R8). Mechanical resolution only for prose
   docs, changelogs and `Cargo.lock`; lanes with merge commits get a merge
   instead of a rebase.
-- `ci-wait.py`: detached CI watcher on an exact SHA, waking the merger
+- `ci_wait.py`: detached CI watcher on an exact SHA, waking the merger
   through Paseo (R8).
 - `render-heartbeat.py` and `paseo-ctx-usage.py` are deleted (in git
   history), along with their tests.

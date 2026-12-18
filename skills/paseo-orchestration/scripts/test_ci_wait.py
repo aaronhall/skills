@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for ci-wait.py.  Run:  python3 -m unittest -v test_ci_wait.py  (from this dir)
+"""Tests for ci_wait.py.  Run:  python3 -m unittest -v test_ci_wait.py  (from this dir)
 
 The polling loop runs on a fake clock whose sleep only advances time, so no
 test really waits. `gh` and `paseo` are faked either by injecting the one
@@ -10,7 +10,6 @@ real GitHub answers (cli/cli, checked 2026-12-16): check runs carry
 `workflow_id` and `event`, and an unknown SHA is a 422 "No commit found".
 """
 import contextlib
-import importlib.util
 import io
 import json
 import os
@@ -23,11 +22,10 @@ import time
 import unittest
 from unittest import mock
 
+import ci_wait as cw
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "ci-wait.py")
-spec = importlib.util.spec_from_file_location("ci_wait", SCRIPT)
-cw = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cw)
+SCRIPT = os.path.join(HERE, "ci_wait.py")
 
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
@@ -644,9 +642,9 @@ class Wake(unittest.TestCase):
         fake, calls = self.runner(proc())
         lines, sleeps = [], []
         with mock.patch.dict(os.environ, {"PASEO_AGENT_ID": "self-id"}):
-            self.assertTrue(cw.send_wake("agent-1", "ci-wait: hi", lines.append, sleeps.append, runner=fake))
+            self.assertTrue(cw.send_wake("agent-1", "ci_wait: hi", lines.append, sleeps.append, runner=fake))
         argv, kwargs = calls[0]
-        self.assertEqual(argv, ["paseo", "send", "agent-1", "--behavior", "queue", "--no-wait", "--prompt", "ci-wait: hi"])
+        self.assertEqual(argv, ["paseo", "send", "agent-1", "--behavior", "queue", "--no-wait", "--prompt", "ci_wait: hi"])
         self.assertNotIn("PASEO_AGENT_ID", kwargs["env"])
         self.assertEqual(sleeps, [])
         self.assertEqual(lines, ["woke agent-1 (attempt 1)"])
@@ -692,7 +690,7 @@ class TempDirTest(unittest.TestCase):
         self.setup = os.path.join(self.dir, "setup.json")
         with open(self.setup, "w") as fh:
             json.dump({"repo": {"name": "o/r"}}, fh)
-        self.wdir = os.path.join(self.dir, "ci-wait")
+        self.wdir = os.path.join(self.dir, "ci_wait")
         env = mock.patch.dict(os.environ, {"PASEO_AGENT_ID": "env-agent", "XDG_CACHE_HOME": os.path.join(self.dir, "cache")})
         env.start()
         self.addCleanup(env.stop)
@@ -712,9 +710,9 @@ class Paths(TempDirTest):
         self.assertEqual(cw.watch_dir(self.setup), self.wdir)
 
     def test_watch_dir_falls_back_to_the_user_cache(self):
-        self.assertEqual(cw.watch_dir(None), os.path.join(self.dir, "cache", "paseo-orchestration", "ci-wait"))
+        self.assertEqual(cw.watch_dir(None), os.path.join(self.dir, "cache", "paseo-orchestration", "ci_wait"))
         with mock.patch.dict(os.environ, {"XDG_CACHE_HOME": "", "HOME": "/home/x"}):
-            self.assertEqual(cw.watch_dir(None), "/home/x/.cache/paseo-orchestration/ci-wait")
+            self.assertEqual(cw.watch_dir(None), "/home/x/.cache/paseo-orchestration/ci_wait")
 
     def test_repo_from_setup_refuses_bad_files(self):
         self.assertEqual(cw.repo_from_setup(self.setup), "o/r")
@@ -738,7 +736,7 @@ class Start(TempDirTest):
         code, out, err, spawn = self.start()
         self.assertEqual(code, 0)
         state = self.states()[0]
-        self.assertEqual(out, f"ci-wait started: id={state['id']} log={state['log']}\n")
+        self.assertEqual(out, f"ci_wait started: id={state['id']} log={state['log']}\n")
         self.assertTrue(state["id"].startswith("pr7-aaaaaaa-"))
         argv, kwargs = spawn.call_args
         self.assertEqual(argv[0], [sys.executable, SCRIPT, "_watch", state["statePath"]])
@@ -823,7 +821,7 @@ class Start(TempDirTest):
                                                pidStart=cw.proc_start(os.getpid())))
         code, out, _, spawn = self.start(clock=lambda: T0 + 5)
         self.assertEqual(code, 0)
-        self.assertEqual(out, f"ci-wait already running: id={first['id']} log={first['log']}\n")
+        self.assertEqual(out, f"ci_wait already running: id={first['id']} log={first['log']}\n")
         spawn.assert_not_called()
 
     def test_a_reused_pid_does_not_count_as_a_live_watch(self):
@@ -872,7 +870,7 @@ class Status(TempDirTest):
         return code, [json.loads(line) for line in out.splitlines()], err
 
     def test_prints_one_json_object_without_internal_fields(self):
-        self.write(status="done", result="green", message="ci-wait: ...", delivered=True)
+        self.write(status="done", result="green", message="ci_wait: ...", delivered=True)
         code, data, _ = self.status("w1")
         self.assertEqual(code, 0)
         self.assertEqual((data[0]["status"], data[0]["result"], data[0]["delivered"]), ("done", "green", True))
@@ -886,7 +884,7 @@ class Status(TempDirTest):
 
     def test_a_waking_watch_whose_process_is_gone_is_dead_with_its_result(self):
         """What poll.py looks for: a result that was reached but never delivered."""
-        self.write(status="waking", pid=99999999, result="red", message="ci-wait: ... red: x", delivered=False)
+        self.write(status="waking", pid=99999999, result="red", message="ci_wait: ... red: x", delivered=False)
         with mock.patch.object(cw, "pid_alive", return_value=False):
             data = self.status("w1")[1][0]
         self.assertEqual((data["status"], data["result"], data["delivered"]), ("dead", "red", False))
@@ -962,7 +960,7 @@ class RunWatch(TempDirTest):
 
     def test_green_wakes_the_agent_once_and_records_everything(self):
         code, state, sent, log, out = self.run_watch([GREEN])
-        message = f"ci-wait: o/r PR #7 {SHA}: green (1 check)"
+        message = f"ci_wait: o/r PR #7 {SHA}: green (1 check)"
         self.assertEqual(code, 0)
         self.assertEqual([s[:3] for s in sent], [("agent-1", message, 7200)])
         self.assertEqual((state["status"], state["result"], state["message"], state["delivered"]),
@@ -1017,7 +1015,7 @@ class RunWatch(TempDirTest):
         code, state, sent, log, out = self.run_watch([GREEN], foreground=True, wake=False, agent="")
         self.assertEqual(code, 0)
         self.assertEqual(sent, [])
-        self.assertEqual(out, f"ci-wait: o/r PR #7 {SHA}: green (1 check)\n")
+        self.assertEqual(out, f"ci_wait: o/r PR #7 {SHA}: green (1 check)\n")
         self.assertEqual((state["status"], state["delivered"]), ("done", True))
         self.assertIn("for agent -", log)
         self.assertIn("--no-wake: not sending", log)
@@ -1053,7 +1051,7 @@ class RunWatch(TempDirTest):
         self.assertEqual((code, state["status"], state["delivered"]), (0, "done", True))
 
     def test_watch_directory_removed_mid_watch_still_wakes(self):
-        """Finding 3a: the run dir holding the setup file (and so ci-wait/) can be deleted under us."""
+        """Finding 3a: the run dir holding the setup file (and so ci_wait/) can be deleted under us."""
         wdir = self.wdir
 
         def gone(i):
@@ -1157,7 +1155,7 @@ class EndToEnd(TempDirTest):
         elapsed = time.monotonic() - began
         self.assertEqual(proc.returncode, 0, stderr)
         self.assertEqual(len(stdout.splitlines()), 1)
-        self.assertTrue(stdout.startswith("ci-wait started: id=pr7-aaaaaaa-"))
+        self.assertTrue(stdout.startswith("ci_wait started: id=pr7-aaaaaaa-"))
         self.assertLess(elapsed, 1.0)
         self.assertEqual(self.recorded("paseo"), [])
 
@@ -1167,7 +1165,7 @@ class EndToEnd(TempDirTest):
         wakes = self.recorded("paseo")
         self.assertEqual(len(wakes), 1)
         self.assertEqual(wakes[0]["argv"], ["send", "merger-1", "--behavior", "queue", "--no-wait", "--prompt",
-                                            f"ci-wait: o/r PR #7 {SHA}: green (1 check)"])
+                                            f"ci_wait: o/r PR #7 {SHA}: green (1 check)"])
         self.assertIsNone(wakes[0]["agentEnv"])
         while self.states()[0].get("status") != "done" and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -1184,7 +1182,7 @@ class EndToEnd(TempDirTest):
             code, out, _ = self.main("start", "--pr", "7", "--sha", SHA, "--repo", "o/r", "--setup", self.setup,
                                      "--foreground")
         self.assertEqual(code, 3)
-        self.assertEqual(out, f"ci-wait: o/r PR #7 {SHA}: red: test\n")
+        self.assertEqual(out, f"ci_wait: o/r PR #7 {SHA}: red: test\n")
         self.assertEqual(len(self.recorded("paseo")), 1)
         paths = [argv[-1] for argv in self.recorded("gh")]
         self.assertEqual(paths, [f"repos/o/r/actions/runs?head_sha={SHA}&per_page=100&page=1",
@@ -1199,7 +1197,7 @@ class Main(TempDirTest):
         with mock.patch.object(cw, "watch_dir", return_value=os.path.join(self.setup, "under-a-file")):
             code, _, err = self.main("start", "--pr", "7", "--sha", SHA, "--repo", "o/r")
         self.assertEqual(code, 2)
-        self.assertTrue(err.startswith("ci-wait: "))
+        self.assertTrue(err.startswith("ci_wait: "))
 
     def test_watch_subcommand_runs_the_state_file(self):
         with mock.patch.object(cw, "run_watch", return_value=5) as rw:
