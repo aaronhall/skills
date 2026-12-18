@@ -51,7 +51,9 @@ PASEO_AGENT_ID (it would make the message look self-sent):
   Result: python3 <this script> status --id <run-id>
 Before every attempt it inspects the agent, and never messages one that's
 archived (a message would revive it) or gone. A failed send is retried after
-5s, 20s and 60s, then every 5 minutes for an hour. `wake` in the run's state:
+5s, 20s and 60s, then every 5 minutes for an hour; one that timed out but got
+through is retried too, so the agent can get the line twice (roles ignore a
+duplicate: roles/common.md). `wake` in the run's state:
   off        --no-wake, or the runner never started: nobody is waiting
   pending    the run hasn't ended, or the runner is still trying to wake
   delivered  the agent got the message

@@ -85,11 +85,14 @@ and <id>.log (everything the watcher did) in the watch directory. status
 prints one watch as one JSON object, or with no WATCH_ID every watch, one
 JSON object per line.
 
-Waking: if `paseo send` fails it's retried after 5s, 20s and 60s, then every
-5 minutes until --timeout has passed, and every attempt is logged. Once a
-result exists the watcher ignores SIGTERM and every state save is
-best-effort, so neither stops the wake. A crash or SIGTERM before the result
-still wakes the agent, with an error.
+Waking: before every attempt it inspects the agent, and never messages one
+that's archived (a message would revive it) or gone. If `paseo send` fails
+it's retried after 5s, 20s and 60s, then every 5 minutes until --timeout
+has passed, and every attempt is logged. A send that timed out but got
+through is retried too, so the agent can get the line twice (roles ignore
+a duplicate: roles/common.md). Once a result exists the watcher ignores
+SIGTERM and every state save is best-effort, so neither stops the wake. A
+crash or SIGTERM before the result still wakes the agent, with an error.
 
 Watch file fields other tools may rely on (stable):
   status     "starting" | "running" | "waking" (result reached, wake being
@@ -100,7 +103,9 @@ Watch file fields other tools may rely on (stable):
              "error".
   message    the wake line, once there's a result.
   delivered  false from the result until the wake succeeds; stays false if
-             it gave up.
+             it gave up or skipped the wake.
+  skipped    why the wake wasn't sent (the agent was archived or gone);
+             absent otherwise.
   agent, pr, sha, repo, pid, pidStart (`ps -o lstart=` of the watcher),
   createdAt, finishedAt, lastPoll, log.
 So: a dead watch needs a new watcher or a manual wake; a result with
@@ -109,7 +114,7 @@ delivered false and status "done" or "dead" means the agent was never woken.
 Exit codes: 0 started / already running / green (foreground) / status shown |
 2 bad input (no agent, bad SHA, no repo, unreadable setup, unknown watch) |
 3 red | 4 no CI | 5 timeout | 6 GitHub API error (3-6 in --foreground only) |
-7 result reached but the wake message couldn't be delivered (foreground) |
+7 result reached but the wake message wasn't delivered (foreground) |
 8 couldn't start the watcher.
 """
 import argparse
@@ -523,28 +528,59 @@ def wake_delays(give_up_after):
     return delays
 
 
-def send_wake(agent, message, log, sleep=time.sleep, give_up_after=DEFAULTS["timeout"], runner=subprocess.run):
-    """`paseo send`, retried with backoff. Returns True once delivered.
-
-    PASEO_AGENT_ID is dropped from the child's env: it's the caller's own ID,
-    and paseo would present the message as sent by the agent to itself.
-    """
+def paseo(args, runner=subprocess.run):
+    """(ok, stdout or the error). PASEO_AGENT_ID is dropped from the child's env: it's the
+    caller's own ID, and paseo would present the message as sent by the agent to itself."""
     env = {k: v for k, v in os.environ.items() if k != "PASEO_AGENT_ID"}
-    argv = ["paseo", "send", agent, "--behavior", "queue", "--no-wait", "--prompt", message]
+    try:
+        proc = runner(["paseo", *args], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, str(exc)
+    if proc.returncode == 0:
+        return True, proc.stdout or ""
+    return False, (proc.stderr or proc.stdout or "").strip() or f"exit {proc.returncode}"
+
+
+def check_agent(agent, runner=subprocess.run):
+    """("ok" | "archived" | "gone" | "error", detail)."""
+    ok, out = paseo(["inspect", agent, "--json"], runner)
+    if not ok:
+        if "AGENT_NOT_FOUND" in out:
+            return "gone", "the agent isn't in Paseo any more"
+        return "error", f"paseo inspect: {out[:200]}"
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return "error", "paseo inspect: bad JSON"
+    if not isinstance(data, dict):
+        return "error", "paseo inspect: expected a JSON object"
+    if data.get("Archived"):
+        return "archived", "the agent is archived, and a message would revive it"
+    return "ok", None
+
+
+def send_wake(agent, message, log, sleep=time.sleep, give_up_after=DEFAULTS["timeout"], runner=subprocess.run):
+    """`paseo send`, retried with backoff, never to an archived or gone agent.
+
+    Returns ("delivered", None), ("skipped", why) or ("failed", the last error).
+    """
+    error = None
     for attempt, delay in enumerate(wake_delays(give_up_after), start=1):
         if delay:
             sleep(delay)
-        try:
-            proc = runner(argv, capture_output=True, text=True, encoding="utf-8", timeout=60, env=env)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            error = str(exc)
-        else:
-            if proc.returncode == 0:
+        kind, detail = check_agent(agent, runner)
+        if kind in ("archived", "gone"):
+            log(f"not waking {agent}: {detail}")
+            return "skipped", detail
+        if kind == "ok":
+            ok, out = paseo(["send", agent, "--behavior", "queue", "--no-wait", "--prompt", message], runner)
+            if ok:
                 log(f"woke {agent} (attempt {attempt})")
-                return True
-            error = (proc.stderr or proc.stdout or "").strip() or f"exit {proc.returncode}"
-        log(f"paseo send attempt {attempt} failed: {error}")
-    return False
+                return "delivered", None
+            detail = f"paseo send: {out}"
+        error = detail
+        log(f"wake attempt {attempt} failed: {error}")
+    return "failed", error
 
 
 def watch_dir(setup):
@@ -691,14 +727,17 @@ def run_watch(state_path, foreground=False, api=None, clock=time.time, sleep=tim
         log(f"result: {message}")
         save(status="waking" if state["wake"] else "done", result=result, message=message,
              finishedAt=iso(clock()), delivered=False)
-        delivered = True
+        delivered, skipped = True, {}
         if state["wake"]:
-            delivered = wake(state["agent"], message, log, sleep, state["config"]["timeout"])
-            if not delivered:
+            outcome, detail = wake(state["agent"], message, log, sleep, state["config"]["timeout"])
+            delivered = outcome == "delivered"
+            if outcome == "skipped":
+                skipped = {"skipped": detail}
+            elif not delivered:
                 log("giving up: the agent was NOT woken")
         else:
             log("--no-wake: not sending")
-        save(status="done", delivered=delivered)
+        save(status="done", delivered=delivered, **skipped)
         if foreground:
             print(message, file=out)
         return RESULT_CODES[result] if delivered else 7

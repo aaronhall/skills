@@ -56,6 +56,10 @@ tracking, and nothing notices if it stalls.
   work, or end your turn if you had none.
 - One wake-up can carry several messages, each marked with its sender, in
   the order they arrived. Handle each one.
+- The same message can arrive twice: a send that timed out may still have
+  been delivered, and it's retried (by you, `poll.py`, `run_tests.py` or
+  `ci_wait.py`). One you've already acted on (same run ID, same PR and
+  SHA, same finding) is a duplicate: ignore it.
 - End a turn with work left only when something will wake you: an answer,
   a hand-off, a helper's finish notice, or a script's wake-up. Otherwise
   you sit idle until `poll.py` reports you to the orchestrator. Never
