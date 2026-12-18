@@ -43,7 +43,8 @@ happens in its own session.
   model, and `models.json`), and `scripts/`. The v1
   `orchestrator.md`, `worker.md` and `reviewer.md` are deleted (they're in
   git history at `abf8c6f`). `roles/orchestrator.md` got the full cleanup:
-  about a third of v1's size. The other role files were only brought in
+  about 40% of v1's size in bytes (14.5 KB versus 36.3 KB), though its
+  shorter lines make it longer in lines (288 versus 229). The other role files were only brought in
   line with the decisions and `orchestrator.md`.
 - **Aaron's own sessions:** each role file one by one, the reviewer review
   (G9), how the scoper sizes work (R3), and the run files' size, location
@@ -238,7 +239,7 @@ settled, kept for its reasoning.
     `send.py` (it also asks landed leads questions): the merger spawns it
     with notices off, and it sends its verdict with `send.py --to
     merger`.
-  - **`send.py`** (written, 15 unit tests, live round trip 2026-12-16;
+  - **`send.py`** (written, 17 unit tests, live round trip 2026-12-16;
     Aaron to review): always `paseo send --behavior queue --no-wait`,
     run with the agent's own `PASEO_AGENT_ID`, so Paseo names the sender.
     Verified live: a command-line send from an agent shows the sender's
@@ -248,8 +249,11 @@ settled, kept for its reasoning.
     `HANDOFF`, `NEEDS_HUMAN`, `REPORT`, `QUESTION`, `ANSWER`, `RELAY`
     (orchestrator only: Aaron's answer), `RETRY` (orchestrator only:
     carry on after a provider error; Aaron, 2026-12-17), `FEEDBACK`
-    (collector only). It refuses wrong pairings, and a scout
-    or implementer sending anything but `FEEDBACK`. A `QUESTION` carries
+    (collector only). It enforces three pairings (`FEEDBACK` only to the
+    collector, `NEEDS_HUMAN` only to the orchestrator, `RELAY` and
+    `RETRY` only from the `owner`) and refuses a scout or implementer
+    sending anything but `FEEDBACK`. Who may send `HANDOFF`, `REPORT`,
+    `QUESTION` and `ANSWER` to whom isn't enforced. A `QUESTION` carries
     the exact `send.py` command for answering it, and `send.py` tells the
     sender what to do next ("End your turn now").
   - **Merging (verified in Paseo's code, and live in test T6).** Queued
@@ -267,13 +271,14 @@ settled, kept for its reasoning.
   - **Background scripts stay as they are (Aaron).** `poll.py`,
     `ci_wait.py` and `run_tests.py` keep waking agents with an agentless
     `paseo send --behavior queue`; they aren't agent-to-agent messages.
-  - **Done (`564058a`).** `spawn-args.py spawn` sets `notifyOnFinish`
-    true only for scouts and implementers. `spawn-args.py handoff` prints
+  - **Done (`564058a`).** `spawn_args.py spawn` sets `notifyOnFinish`
+    true only for scouts and implementers. `spawn_args.py handoff` prints
     the one-line hand-off as plain text, piped to `send.py --kind
     HANDOFF --message-file -`, and no longer takes `--merger`. `poll.py`
     reports lane agents' errors and permission prompts at once (the
-    merger's already were), and its wording says "stopped without
-    reporting" instead of "the finish notice may have dropped".
+    merger's already were). The finish-notice wording is gone: an idle
+    lane agent is reported as "idle since <time> …, lane state unchanged
+    since" ("stopped without reporting" is only in its docstring).
   - **Role files: done (Opus subagent at high effort, checked by the
     lead).** `SKILL.md` and every role file except `scout.md` and
     `implementer.md` (which already report in their final response) now
@@ -296,7 +301,7 @@ settled, kept for its reasoning.
     - `send.py` gained `--to merger` (the wave state's `mergerId`),
       because a merge reviewer had no way to learn the merger's ID.
     - Rulings on the pass (Aaron, 2026-12-17): the provider-error retry
-      is a new `RETRY` kind, orchestrator only. `spawn-args.py` no longer
+      is a new `RETRY` kind, orchestrator only. `spawn_args.py` no longer
       takes `--orchestrator` for the merger, whose spawn message no
       longer names the orchestrator (it uses `--to orchestrator`); the
       orchestrator records the merger's ID as `mergerId` in the state.
@@ -309,7 +314,7 @@ settled, kept for its reasoning.
     - The smoke run should check how often agents forget to send their
       report, and that pi agents can run `send.py`.
 
-## Where every B–J item stands (2026-12-17)
+## Where every B–J item stands (2026-12-18)
 
 The B–J items' own checkboxes have now been updated for the ones R topics
 settled. This is the map.
@@ -317,17 +322,18 @@ settled. This is the map.
 - **Not discussed yet:** C2 (reworded to the cost of a new session
   getting oriented; A1 found agents start in 1–3 s), C3 (do
   workers and reviewers have the best tooling?), D1 (`paseo usage` in the
-  global agent instructions, outside this skill), D2 (write the usage
-  `poll.py` reads each sweep to disk), G7 (a real Opus-versus-Sonnet reviewer A/B).
+  global agent instructions, outside this skill), G7 (a real
+  Opus-versus-Sonnet reviewer A/B).
 - **Decided under an R topic:** B1 (R2, R10), C1 and C4 (R2, scripts
   stubbed), E1 and E2 (R3, the scoper), E4 (R5), F2 (R3, R4), G3 (R4: no
   reviewer subagents for now), G4 (R8), H1 (roles), I1 and I2 (R7), L1 and
   L2 (done).
-- **Deferred to a session or project:** B2, D3 and D4 (R1), B5 (Aaron's run-files session), G5 and G8 (G9, Aaron's
-  reviewer session).
-- **After the baseline (steps 4 and 5):** D5, D6, D7, E3, J1; B3, F1, F3,
-  F4, F5, G1, G2, G10 (G10's research is done). F1's model guide and
-  helper model picks are built (2026-12-17).
+- **Done outside the R topics:** F1 (model guide and helper model picks,
+  2026-12-17), D2 (`poll.py` writes usage to disk).
+- **Deferred to a session or project:** B2, D3 and D4 (R1), B5 (Aaron's run-files session), G9 itself
+  (Aaron's reviewer session), and G5 and G8 (folded into G9).
+- **After the baseline (steps 4 and 5):** D5, D6, D7, E3, J1; B3, F3,
+  F4, F5, G1, G2, G10 (G10's research is done).
 - **Left out for now:** G6, and B4 (the messaging protocol made it moot).
 - **K:** K1 first pass done; K2 (concision) continues as Aaron reviews
   each role file.
@@ -337,7 +343,7 @@ settled. This is the map.
 Choices made in the rewrite that no discussion settled. Each is marked in
 the files as well, as a TODO or plainly.
 
-1. **Setup file.** Setup answers live in `.pi/setup.json`, separate from
+1. **Setup file.** Setup answers live in `.pi/paseo-orchestration/setup.json`, separate from
    the run state. Every spawn message includes its path, because leads
    need gate commands, teardown, secrets handling and conventions docs.
    That's one mechanical extra beyond "the issue number and nothing else"
@@ -349,7 +355,7 @@ the files as well, as a TODO or plainly.
    and records it in the setup file. Roles that spawn helpers read their
    exact spawn values from there. v1 confirmed every assignment before its
    first spawn. **Changed (Aaron, 2026-12-17):** exact spawn values live in
-   `models/models.json`, which `spawn-args.py` reads. The setup file's
+   `models/models.json`, which `spawn_args.py` reads. The setup file's
    package holds shorthands and thinking levels only, and the orchestrator
    confirms that table with Aaron once per run; nobody resolves strings
    by hand.
@@ -378,7 +384,8 @@ the files as well, as a TODO or plainly.
    reviewer does with a declined finding is a G9 question.
 7. **Package defaults** for the new roles are guesses: scoper `opus`
    xhigh; scout, implementer and feedback collector `deepseek`
-   max; merger on the lead's model; merge reviewer on the last stage's
+   max (the collector since lowered to `high` with the model profiling
+   research, `65e3d31`); merger on the lead's model; merge reviewer on the last stage's
    reviewer model. Packages A–C are otherwise v1's, translated to roles.
    The scout and implementer defaults are gone: their spawner picks their
    model (F1, Aaron, 2026-12-17).
@@ -390,7 +397,7 @@ the files as well, as a TODO or plainly.
    issue (sub-issues are the lead's, R3 revision), with an `owner` field for manual handoffs (R1).
 10. **Tracking issue** is kept as an optional setup item, with a TODO
     asking whether it's still needed.
-11. **models.md:** Codex modes removed (never used, R9).
+11. **models.md** (now `models/index.md`): Codex modes removed (never used, R9).
 
 ## Scripts for the scripts agent
 
@@ -673,8 +680,9 @@ prompt and into code.
     the lead is the orchestrator of its own universe. The orchestrator,
     merger and reviewers never see sub-issues; they deal only in issues.
     Sub-issues replace the scoper's subtask list. Role files updated
-    2026-12-16: only `scoper.md`, `lead.md` and `implementer.md` mention
-    sub-issues, and the orchestrator is told never to read them. Open for
+    2026-12-16: of the role files, only `scoper.md`, `lead.md` and
+    `implementer.md` mention sub-issues (`SKILL.md`'s file index and
+    `agents/openai.yaml` name them too), and the orchestrator is told never to read them. Open for
     the scoper session: sizing and splitting, and whether the scoper's
     `Scope` goes in a comment (the draft) or the issue body.
 - [x] **R4 Delegation advice has no triggers, and one claim is false.**
@@ -721,9 +729,10 @@ prompt and into code.
       Claude context (B3). Every lead keeps a notes file (decisions with
       reasons, gate commands, lessons) that the next one reads.
       *(Aaron, 2026-12-16:)* Not issue comments: too meta, nothing to do
-      with the issue itself. One append-only file per sub-issue next to the
-      run state, e.g. `.pi/notes/<N>.md`, excluded from git. Only one lead
-      works a sub-issue at a time, so there's one writer per file.
+      with the issue itself. One append-only file per issue next to the
+      run state, `<setup dir>/notes/<N>.md` (`roles/orchestrator.md`),
+      excluded from git. Only one lead works an issue at a time, so
+      there's one writer per file.
 - [ ] **R6 Reviews are accurate, but the brief narrows them and rules
       conflict.** Missed bugs were outside the brief's "sharp edges" list
       (`orchestrator.md:140`, A7). Rules that conflict:
@@ -771,7 +780,7 @@ prompt and into code.
     rule is the lead's drafting, softer than a sub-issue (where doing it
     yourself needs a `NEEDS_HUMAN`). Aaron hasn't said whether it's strong
     enough.
-    `spawn-args.py` gained `--fix <name>` for implementers, since fixes
+    `spawn_args.py` gained `--fix <name>` for implementers, since fixes
     aren't sub-issues. Rejected: mapping P1–P4 to models (Aaron's first
     idea, dropped: severity doesn't predict how hard a fix is), and having
     the reviewer label each finding's fix difficulty or suggest a model
@@ -858,7 +867,9 @@ prompt and into code.
       now or wait, knowing what else is coming. It owns the merge order,
       rebases (immediately on a conflict, or after an in-progress issue it
       conflicts with lands), spawning the merge reviewer, looping, and
-      pressing merge. It may ask leads directly, including archived ones.
+      pressing merge. It may ask leads directly. Not archived ones:
+      `send.py` refuses archived recipients, which is why lanes stay
+      unarchived until the wave is merged.
     - The merger monitors CI. Better tooling needed: ideally CI finishing
       wakes it; otherwise it polls.
     - When everything is merged, it tells the orchestrator, without
@@ -1033,10 +1044,11 @@ Claude orchestrators with auto-compact at 400k ran into real trouble, and
 - [ ] **D1** Add `paseo usage` to the global agent instructions
       (`system-agents-md`) so every agent knows how to check subscription
       usage. Depends on A8.
-- [ ] **D2** Record `paseo usage` at every `poll.py` sweep and write it to
+- [x] **D2** Record `paseo usage` at every `poll.py` sweep and write it to
       disk for later analysis. *(Reworded 2026-12-17: the heartbeat is
       gone. `poll.py` already reads usage every sweep, so this is only
-      writing it out.)*
+      writing it out.)* **Built:** `poll.py` appends each new reading to
+      `<slug>.usage.jsonl` (`log_usage`).
 - [ ] **D3** Alert the orchestrator when rate-limit usage reaches 95%.
 - [ ] **D4** Reliably pause and resume a whole orchestration, and individual
       tickets.
@@ -1074,12 +1086,12 @@ cobrowser tickets were far too big; workers often hit auto-compact (see A3).
       fix or sub-issue (`lead.md` TODO).
       **Decided (Aaron, 2026-12-17): helpers' models come out of the
       package.** The agent that spawns a helper decides its model, guided
-      by those hints; `spawn-args.py` stops taking it from
+      by those hints; `spawn_args.py` stops taking it from
       `package.roles`. Aaron named the lead and the merger.
       **Built (2026-12-17):**
   - **A mapping file, not a prompt (Aaron).** `models/models.json` maps
     each shorthand to its exact provider string, mode and allowed
-    thinking levels (Ember: `xhigh` and `max` only). `spawn-args.py`
+    thinking levels (Ember: `xhigh` and `max` only). `spawn_args.py`
     resolves every spawn through it, packages included, and refuses an
     unknown model, a level the model doesn't allow, or a model marked
     unavailable. Models change rarely
