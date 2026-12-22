@@ -5,8 +5,8 @@ The human assigns models per ticket by shorthand and changes them often. Resolve
 | Shorthand | Harness | Provider | Model | Thinking |
 |---|---|---|---|---|
 | `spark` | `pi` | `opencode-go` | `muse-spark-1.3-contributor` | `xhigh` default; human rarely overrides |
-| `opus` | `claude` | — | `claude-opus-5-5` | human specifies every time; ask if missing |
-| `sonnet` | `claude` | — | `claude-sonnet-5-5` | human specifies every time; ask if missing |
+| `opus` | `claude` | — | `claude-opus-5-6` | human specifies every time; ask if missing |
+| `sonnet` | `claude` | — | `claude-sonnet-5-6` | human specifies every time; ask if missing |
 | `deepseek` / `dsf` | `pi` | `opencode-go` | `deepseek-v4.1-flash` | `max` default; human may override |
 
 Columns:
@@ -26,7 +26,7 @@ Columns:
 ## Rules
 
 - Billing routes matter. The same model is often listed under several providers (`opencode-go/*`, `openrouter/*`, direct, …) with different cost and quota. Spawn on the mapped route. Never swap to a same-name model on another route without explicit approval.
-- `create_agent.provider` is `<harness>/<model id exactly as list_models shows it>`. For `pi` the model id carries the provider prefix, so `spark` spawns as `pi/opencode-go/muse-spark-1.3-contributor`. The `claude` harness has no prefix, so `sonnet` spawns as `claude/claude-sonnet-5-5`.
+- `create_agent.provider` is `<harness>/<model id exactly as list_models shows it>`. For `pi` the model id carries the provider prefix, so `spark` spawns as `pi/opencode-go/muse-spark-1.3-contributor`. The `claude` harness has no prefix, so `sonnet` spawns as `claude/claude-sonnet-5-6`.
 - `opus` and `sonnet` always run on the `claude` harness, never through `pi/anthropic/…`, even though `pi` lists the same models.
 - Always pass `settings.thinkingOptionId` explicitly. Harness defaults can be low (Codex defaults to `low`).
 - Set `settings.modeId` only when the harness has modes. `pi` has none. For `claude`, pass `auto` unless the human says otherwise.

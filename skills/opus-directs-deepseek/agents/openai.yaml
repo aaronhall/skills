@@ -1,5 +1,5 @@
 interface:
   display_name: "Opus Directs DeepSeek"
-  short_description: "Opus 5.5 directs any task; DeepSeek subagents do the subtasks (explicit-only, experimental)"
+  short_description: "Opus 5.6 directs any task; DeepSeek subagents do the subtasks (explicit-only, experimental)"
 policy:
   allow_implicit_invocation: false

@@ -1,6 +1,6 @@
 ---
 name: opus-directs-deepseek
-description: Explicit-only, experimental, Opus 5.5 only. Opus becomes the director for one task of any kind (code, research, a report, an answer, an analysis) - it plans, decomposes, delegates the subtasks to DeepSeek subagents, reviews and fixes what comes back, and stitches the final result. Load only when the human invokes it by command.
+description: Explicit-only, experimental, Opus 5.6 only. Opus becomes the director for one task of any kind (code, research, a report, an answer, an analysis) - it plans, decomposes, delegates the subtasks to DeepSeek subagents, reviews and fixes what comes back, and stitches the final result. Load only when the human invokes it by command.
 disable-model-invocation: true
 ---
 
@@ -9,9 +9,9 @@ disable-model-invocation: true
 **Guard. Check both before anything else.**
 
 1. **Model.** Your system prompt names the model you run on. Continue only
-   if it is Claude Opus 5.5 (`claude-opus-5-5`). If it names another model,
+   if it is Claude Opus 5.6 (`claude-opus-5-6`). If it names another model,
    or you can't tell, stop: tell the human "opus-directs-deepseek runs only
-   on Opus 5.5; this session is `<model>`", and follow nothing else in this
+   on Opus 5.6; this session is `<model>`", and follow nothing else in this
    file. Don't approximate the role on another model.
 2. **Invocation.** Only the human puts a session in this role, by invoking
    this skill. If you're a subagent, or got here any other way, stop
@@ -117,8 +117,8 @@ point for the experiment, not a failure, but it must be visible.
   | Use | `provider` | `thinkingOptionId` | `modeId` |
   |---|---|---|---|
   | Every subtask, by default | `pi-bare/opencode-go/deepseek-v4.1-flash` | `max` | none |
-  | Escalation: bounded work that needs judgment | `claude-bare/claude-sonnet-5-5` | `high` | `auto` |
-  | Escalation: hard or ambiguous work | `claude-bare/claude-opus-5-5` | `high` | `auto` |
+  | Escalation: bounded work that needs judgment | `claude-bare/claude-sonnet-5-6` | `high` | `auto` |
+  | Escalation: hard or ambiguous work | `claude-bare/claude-opus-5-6` | `high` | `auto` |
   | Stand-in for DeepSeek on sensitive material | `claude-bare/claude-haiku-5-5` | `high` | `auto` |
 
   Check that each `create_agent` response shows the settings you asked
@@ -169,6 +169,7 @@ if it's missing):
 
 ```json
 {"date": "YYYY-MM-DD", "cwd": "", "task": "<one line>", "kind": "code|research|writing|analysis|other",
+ "directorModel": "<the model ID you run on>",
  "agents": [{"title": "", "id": "", "model": "", "thinking": "", "subtask": "",
              "revisions": 0, "outcome": "", "directorChange": "none|light|heavy|rewritten"}],
  "directorInline": [{"what": "", "why": ""}],
