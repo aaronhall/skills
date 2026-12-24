@@ -57,22 +57,26 @@ def live_tickets(state):
 def render(state):
     settings = state.get("settings") or {}
     ctx_warn = settings.get("contextWarnTokens") or DEFAULT_CTX_WARN
+    agent_id = os.environ.get("PASEO_AGENT_ID") or "<your own agent ID>"
     wave = state.get("wave", "?")
     base = state.get("baseSha", "?")
 
     lines = [
         f"Wave heartbeat: {wave} (base {base}). Report ACTIONABLES ONLY.",
         "",
-        "For each live worker below, run `paseo inspect --json <id>` (select "
-        "fields only: status, UpdatedAt, pending permissions) and "
+        "Call the Paseo `list_agents` tool ONCE for all agents, with "
+        f"labels={{\"paseo.parent-agent-id\": \"{agent_id}\"}} and limit=100, and "
+        "read status, updatedAt and attentionReason. If an agent below is "
+        "missing from the reply, look it up with query=<its id> (and its "
+        "serverId if it's on another host). For each live worker, also run "
         f"`python3 {CTX_SCRIPT} <id> | grep CONTEXT`. Report ONLY if something "
-        "needs orchestrator action: status changed to idle/finished/error/"
-        f"permission-pending, CONTEXT tokens above {ctx_warn} (warn-only, never "
-        "a stop), CONTEXT unavailable, or UpdatedAt unchanged across two "
+        "needs orchestrator action: status changed to idle/closed/error, an "
+        f"attentionReason you haven't handled, CONTEXT tokens above {ctx_warn} (warn-only, never "
+        "a stop), CONTEXT unavailable for a pi agent, or updatedAt unchanged across two "
         "consecutive sweeps while status is running (possible stall). Always "
         "include the CONTEXT line for each live worker in any report.",
-        "If every live worker is running with a recent UpdatedAt and no "
-        "permission is pending, reply with exactly: ALL-QUIET",
+        "If every live worker is running with a recent updatedAt and nothing "
+        "needs attention, reply with exactly: ALL-QUIET",
         "",
         "Live workers:",
     ]

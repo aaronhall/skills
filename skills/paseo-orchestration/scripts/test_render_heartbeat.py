@@ -89,7 +89,14 @@ class Render(unittest.TestCase):
         self.assertIn("reply with exactly: ALL-QUIET", out)
         self.assertIn("Do NOT relay review findings", out)
         self.assertIn("do NOT merge anything", out)
-        self.assertIn("paseo inspect --json <id>", out)
+        self.assertIn("`list_agents` tool ONCE", out)
+        self.assertNotIn("paseo inspect", out)
+
+    def test_filters_on_the_orchestrators_own_agents(self):
+        with mock.patch.dict(os.environ, {"PASEO_AGENT_ID": "orch-1"}):
+            self.assertIn('labels={"paseo.parent-agent-id": "orch-1"}', rh.render(state()))
+        with mock.patch.dict(os.environ, {"PASEO_AGENT_ID": ""}):
+            self.assertIn("<your own agent ID>", rh.render(state()))
 
     def test_ctx_script_path_is_absolute_and_exists(self):
         out = rh.render(state())

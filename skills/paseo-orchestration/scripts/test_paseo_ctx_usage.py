@@ -281,6 +281,12 @@ class Main(Sandbox):
         self.assertEqual(code, 1)
         self.assertIn("full UUID required", out)
 
+    def test_pi_bare_is_measured_like_pi(self):
+        self.pi_agent(usage_line(1000), provider="pi-bare")
+        code, out = self.run_main(AGENT_ID)
+        self.assertEqual(code, 0)
+        self.assertTrue(self.context_line(out).startswith("CONTEXT: 1000 /"), out)
+
     def test_non_pi_harness_is_unavailable(self):
         self.pi_agent(usage_line(1000), provider="claude")
         code, out = self.run_main(AGENT_ID)
