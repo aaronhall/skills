@@ -10,5 +10,6 @@ Your conversation was just compacted: the summary replaced your rules and your t
    | `reviewer` | `reviewer.md`, then the brief your system prompt names | "After a compaction" in `reviewer.md` |
 
 3. If the lookup fails, or there's no `role` label, or it has any other value: stop. Don't continue the task, guess, or set a label yourself. End your turn with `NO ROLE AFTER COMPACTION: <your agent ID> <what the lookup returned>`.
+4. If you're a worker, rebaser, or reviewer and your system prompt names no brief, or the file isn't there: stop in the same way, with `NO BRIEF AFTER COMPACTION: <your agent ID>`.
 
 Remembering these files isn't having them. Read them even if your summary describes them.

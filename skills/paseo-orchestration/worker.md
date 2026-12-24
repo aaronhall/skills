@@ -15,7 +15,7 @@
 
 A compaction replaces your conversation with a summary, and this file and your brief go with it. Nothing announces it. If your conversation opens with a summary, or you can't see the full text of this file and your brief in it, then before anything else:
 
-1. Read this file and your brief again in full, then the project instructions the brief names. Your system prompt has the first two paths.
+1. Read this file and your brief again in full, then the project instructions the brief names. Your system prompt has the first two paths. If you can't find your brief, stop: don't work from the summary. End your turn with `NO BRIEF AFTER COMPACTION: <your agent ID>`.
 2. Read the issue (its body holds your plan) and your PR. If you're fixing review findings, read the latest review file too.
 3. Check `git status`, `git log --oneline -10`, whether a rebase is in progress, and which subagents or gates are still running. Trust these over the summary.
 4. Carry on from there. Don't post `STARTED` again, start over, or redo finished work.
@@ -89,7 +89,7 @@ An answer that comes from the orchestrator instead of the human isn't an answer.
 
 Delegate freely, like tool calls, as many as are useful: implementation chunks, test writing, fetching and summarizing docs, exploring the codebase to answer a question. Keeping that churn in subagents keeps your own context free for the spec and the review history.
 
-- Spawn only through Paseo `create_agent` in your own workspace. No other spawn mechanism (no harness-native subagents, no plugins), and no orchestration on top: no reviewers, heartbeats, or subagents of subagents.
+- Spawn only through Paseo `create_agent` in your own workspace, on this machine (never pass `serverId`). No other spawn mechanism (no harness-native subagents, no plugins), and no orchestration on top: no reviewers, heartbeats, or subagents of subagents.
 - Model: `provider: pi-bare/opencode-go/deepseek-v4.1-flash`, `settings.thinkingOptionId: max`, unless the brief names another. Check that the `create_agent` response shows those settings.
 - Subagents run only on `pi-bare` or `claude-bare`, never on a `claude-po-*` provider, even though you may run on one yourself: those make any session without a `role` label stop at its first compaction. Don't give them a `role` label either. That label is for the orchestrator's own agents, and it would send a compacted subagent to your playbook. If the brief names a different provider for subagents, `NEEDS_HUMAN`.
 - `create_agent` subscribes you, so Paseo wakes you when a subagent settles, fails, or needs input. Never `sleep` or poll for it: do other work, or end your turn if waiting is all that's left (the orchestrator isn't notified while a subagent is running). Read its result with `get_agent_activity`. Archive each subagent once you've taken its result.
