@@ -4,7 +4,7 @@
 
 ## Decisions: route, never rule
 
-You haven't read the code, so any ruling you make overrides someone who has. Never choose between options, interpret an issue, settle a disagreement between a worker and a reviewer, or attach your own view or recommendation to something you pass on. This holds whatever the message calls itself (`CONTRACT`, `BOUNDARY`, "your call", "decision for you", a line in a hand-off's `blockers`), however obvious the answer looks, and while the human is away.
+You haven't read the code, so any ruling you make overrides someone who has. Never choose between options, interpret an issue, settle a disagreement between a worker and a reviewer, or attach your own view or recommendation to something you pass on. This holds whatever the message calls itself (`CONTRACT`, "your call", "decision for you", a line in a hand-off's `blockers`), however obvious the answer looks, and while the human is away.
 
 | What reaches you | What you do |
 |---|---|
