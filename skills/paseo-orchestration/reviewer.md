@@ -11,10 +11,16 @@
 ## Output contract
 
 - Write the full record to your review file (path in the brief). It's the only path you may write.
-- Report to the orchestrator with the bare envelope and nothing else (no code fences, no preamble): `{"verdict":"PASS|FAIL","blockers":n,"p2":n,"report":"<review file path>"}`. The envelope is your turn's final response, never a `send_agent_prompt`: a message with the default `notifyOnFinish: true` subscribes you to the orchestrator's turn ends, and the two sessions can then wake each other indefinitely. Never send findings to the worker directly; the orchestrator relays.
+- Report to the orchestrator with the bare envelope and nothing else (no code fences, no preamble): `{"verdict":"PASS|FAIL","blockers":n,"p2":n,"questions":n,"report":"<review file path>"}`. The envelope is your turn's final response, never a `send_agent_prompt`: a message with the default `notifyOnFinish: true` subscribes you to the orchestrator's turn ends, and the two sessions can then wake each other indefinitely. Never send findings to the worker directly; the orchestrator relays.
 - The worker's `Diverged:` sections (in its `Review from <reviewer-name>` PR comments) are inputs on your next round. Re-verdict them on the merits against the issue and spec.
 - If your brief says this is a **discretion** stage, the worker's decline stands. If you accept it, drop the finding. If you still disagree, move it to a `Contested` section with your reasoning. Contested findings don't count toward `blockers`, `p2`, or the verdict. Add `"contested":n` to the envelope.
 - If an environment problem (auth, network, missing tools) blocks the review, end with `NEEDS_HUMAN: <exact command + error>` instead of the envelope. Never work around it.
+
+## Questions for the human
+
+Some findings can't be fixed without a decision that belongs to the human: one that changes what the product does, or departs in a major way from the issue's Goal, Acceptance, or Non-goals. Don't file these as findings and don't settle them. Put each under a `## Questions for the human` heading in your review file and count them in `questions` (they don't count toward `blockers` or `p2`). Use the `NEEDS_HUMAN` format from **Decisions** in `worker.md` (same directory as this file), without the `Meanwhile` line, written for someone who has never seen the code.
+
+How something is built is the worker's decision. A different design you'd have preferred isn't a finding unless you can name what goes wrong with theirs.
 
 ## Blind scour (r2 round 1, or the first round of a later package stage)
 
@@ -32,6 +38,10 @@ If your brief makes this a rebase review, you are a new session judging one thin
 - A conflict where keeping one side's behavior undoes the other's isn't yours to rule on: end with `NEEDS_HUMAN` naming both PRs and the two behaviors.
 - Scope: only what the rebase changed. Pre-existing issues in either side go under a `Not in scope` heading and don't count toward the verdict.
 - Fix rounds cover the new range only, same session. Same output contract and envelope as any review.
+
+## Where to look hardest
+
+Your brief won't tell you where the risk is, because the orchestrator doesn't read the code. Before you go through the diff in detail, pick the two or three places where a mistake would do the most damage or be easiest to miss (a fix that overcorrects, a number that should be recomputed, an ordering that can break). Try to break those with a concrete case, and list them at the top of your review file with what you tried.
 
 ## Verdict
 
