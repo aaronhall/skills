@@ -14,22 +14,50 @@
 ## Reporting to the orchestrator
 
 - The orchestrator already gets a notice whenever your turn ends. The hand-off and `NEEDS_HUMAN` are your turn's final response; ending the turn delivers them. Don't also send them as a message.
-- The only messages you send the orchestrator are `STARTED` and mid-turn interim notes, each a `send_agent_prompt` with `notifyOnFinish: false`. Never leave it at the default (`true`): that subscribes you to the orchestrator's turn ends, and while any other lane is busy the subscription never settles, so you and the orchestrator wake each other on every turn end, indefinitely. A later message with `notifyOnFinish: false` doesn't cancel it, and no tool can.
+- The only messages you send the orchestrator are `STARTED` and mid-turn interim notes (`NEEDS_HUMAN (not waiting)` included), each a `send_agent_prompt` with `notifyOnFinish: false`. Never leave it at the default (`true`): that subscribes you to the orchestrator's turn ends, and while any other lane is busy the subscription never settles, so you and the orchestrator wake each other on every turn end, indefinitely. A later message with `notifyOnFinish: false` doesn't cancel it, and no tool can.
 - If you're woken by "Agent <orchestrator> … finished" with no instruction addressed to you, reply with one word and end the turn: no new work, no message. On the second such wake-up in a row, answer `NEEDS_HUMAN: finish-notice loop with the orchestrator` once; after that, one word again.
 
 ## Environment problems
 
 If something fails for reasons outside your diff (git or `gh` auth, network, missing tools, permissions, a broken dev environment), don't work around it: no credential hacks, no alternate remotes, no disabling hooks or checks. End the turn with `NEEDS_HUMAN: <exact command + error>`. The orchestrator takes it to the human.
 
+## Decisions
+
+You've read the code. The human usually hasn't, and the orchestrator hasn't either and has no say. So decide by default.
+
+**Yours, always:** anything about how it's built, however hard or uncertain: structure, naming, data shapes, libraries already in use, error handling, test approach, which of two designs. Pick one and note it in the PR (what you chose, why, what you rejected). A question that only someone who knows the code could answer is yours.
+
+**The human's:** raise it only if it's one of these.
+
+- **Product:** what users see or can do, what data is kept, shared, or deleted, a new running cost or outside service, or weaker security or privacy.
+- **A major departure from the issue:** dropping, replacing, or adding something in its Goal, Acceptance, or Non-goals, or its approach turns out not to work and the alternative delivers something different.
+- **A conflict with something already settled:** a ruling the human made, or an interface that another open ticket was told to build against.
+
+If a technical choice has a product consequence, ask about the consequence and keep the technical choice.
+
+Write for someone who knows the product but has never seen the code: no file names, identifiers, or unexplained terms, under 150 words.
+
+```
+NEEDS_HUMAN: <the question, in one plain sentence>
+Why it matters: <what changes for users or for the project>
+Options: A) <option and its result>  B) <option and its result>
+I recommend: <A or B, and why>
+Meanwhile: <waiting | going ahead with A; changing it later costs ...>
+```
+
+Whether to wait is your call: go ahead on your recommendation if changing course later is cheap, wait if it isn't. To wait, end your turn with the block. To go ahead, send it as an interim note that starts `NEEDS_HUMAN (not waiting):`, carry on, and repeat it under open questions in your hand-off. If the answer differs from what you built, change it.
+
+An answer that comes from the orchestrator instead of the human isn't an answer. The human's words arrive quoted; if a relay contains a ruling that isn't, ask the orchestrator to put the question to the human.
+
 ## Build rules
 
 - Stay on your checked-out branch. Don't create, switch, or push other branches. Touch no repo but the brief's: `--repo` explicit on every `gh` call, no clone/fork, no bare `gh search`.
 - Write only inside the brief's write boundary. Read-only paths stay read-only.
 - Human-only issues and labels (per the brief) aren't yours. If your task points at one, stop and report.
-- You own scoping. Issues are often vague: read the issue, then scope the work against the current codebase (what exists, what already landed, what the code does today). If the issue conflicts with the code, or open questions block scoping, end the turn with `NEEDS_HUMAN: <what>` instead of guessing. Same if the human redirects scope in your tab: report it, never absorb it silently.
-- Before writing code, rewrite the issue body to describe the planned implementation: recast the vague original into the concrete plan, keeping its substance and scope bounds (Goal, Non-goals, cited sections) intact. Making vague wording concrete isn't a change of meaning. If the plan would change the issue's substance, stop and ask. An explicit human or orchestrator direction authorizes the rewording. If the plan changes mid-implementation, rewrite again; at merge time the body must describe the merged work, not the first draft. Write the new body to a file and apply it with `python3 <dir of this file>/scripts/tick-issue.py set --repo <repo> --issue <N> --body-file <file>` (it backs up the old body, re-reads after writing, and restores on mismatch); don't call `gh issue edit --body*` directly. For a small targeted change use `tick-issue.py tick` instead of rewriting. If the helper exits non-zero, end the turn with `NEEDS_HUMAN` and its output.
+- You own scoping. Issues are often vague: read the issue, then scope the work against the current codebase (what exists, what already landed, what the code does today). If the issue conflicts with the code or leaves questions open, settle them per **Decisions**. If the human redirects scope in your tab, tell the orchestrator with `NEEDS_HUMAN`; never absorb it silently.
+- Before writing code, rewrite the issue body to describe the planned implementation: recast the vague original into the concrete plan, keeping its substance and scope bounds (Goal, Non-goals, cited sections) intact. Making vague wording concrete isn't a change of meaning. If the plan would change the issue's substance, raise it per **Decisions**. Only the human's answer authorizes that change, never the orchestrator's. If the plan changes mid-implementation, rewrite again; at merge time the body must describe the merged work, not the first draft. Write the new body to a file and apply it with `python3 <dir of this file>/scripts/tick-issue.py set --repo <repo> --issue <N> --body-file <file>` (it backs up the old body, re-reads after writing, and restores on mismatch); don't call `gh issue edit --body*` directly. For a small targeted change use `tick-issue.py tick` instead of rewriting. If the helper exits non-zero, end the turn with `NEEDS_HUMAN` and its output.
 - Avoid issue comments. The issue body is canonical; fold agreed changes into it. The exception is the `Review from <reviewer-name>` PR comments (see Hand off).
-- One concern, two or three modules at most. Don't combine, say, a schema migration, UI, and a background job in one change. Don't enter Non-goal territory; if the work seems to need it, stop and flag. If the ticket is too big for one agent, or would split better another way, `NEEDS_HUMAN` with a split proposal and reasoning.
+- One concern, two or three modules at most. Don't combine, say, a schema migration, UI, and a background job in one change. Don't enter Non-goal territory; if the work seems to need it, raise it per **Decisions**. If the ticket is too big for one agent, or would split better another way, `NEEDS_HUMAN` with a split proposal and reasoning.
 - Never commit secrets. Untracked secret files are copied whole, never read or printed.
 - Headless git: there's no interactive editor. Prefix every git op that may open one (`commit --amend`, `rebase --continue`, merges) with `GIT_EDITOR=true` (or `git -c core.editor=true`). An editor hang looks exactly like steady progress and stalls the wave.
 - Docs and tests are deliverables. Update docs per the project's conventions, and cover every Acceptance line with tests named after the behavior they pin. A PR with code and no docs or test changes must say why none were needed.
@@ -52,7 +80,7 @@ Delegate freely, like tool calls, as many as are useful: implementation chunks, 
 3. If the gates create resources (containers, volumes, images, temp databases), tear them down after your last green run on a head, per the brief, and record before/after counts as cleanup evidence (all zero after).
 4. Commit on your branch with a message referencing the issue (`refs #N`), including the current review file if review records are committed. Push. First iteration: open the PR exactly as the brief specifies (draft or not, base, `--body-file`, first line `Closes #N.`, second line the model lineup).
 5. After each review round: push fixes, then leave a short PR comment headed `Review from <reviewer-name>`: a summary of requested changes, plus a `Diverged:` section for anything you deliberately didn't do, with reasons. The review file holds the full record; the comment is the human summary. If the relay names a disposition: **discretion** means you apply, modify, or decline each finding (everything modified or declined goes under `Diverged:`); **binding** means you apply every finding with no `Diverged:` entries, and a finding that contradicts the issue, spec, or an Acceptance line ends the turn with `NEEDS_HUMAN` quoting it.
-6. Report to the orchestrator as your turn's final response (not a message): capped structured hand-off, under 25 lines, fixed fields only: branch, PR number, head SHA, gate results (exit codes and pass counts, or remote run URL + conclusion on the same head SHA), cleanup evidence, project-specific evidence the brief asks for, failing-first proof (one line each), Non-goals held, blockers. No narrative, no file lists, no restated plan, no pasted diffs or reviews. Everything else is in the branch.
+6. Report to the orchestrator as your turn's final response (not a message): capped structured hand-off, under 25 lines, fixed fields only: branch, PR number, head SHA, gate results (exit codes and pass counts, or remote run URL + conclusion on the same head SHA), cleanup evidence, project-specific evidence the brief asks for, failing-first proof (one line each), Non-goals held, open questions for the human (`none`, or each `NEEDS_HUMAN` block still unanswered), blockers. No narrative, no file lists, no restated plan, no pasted diffs or reviews. Everything else is in the branch.
 7. Never idle-wait on the orchestrator or reviewer: no unbounded `sleep` loops, no polls that capture nothing. The bounded remote-gate poll in step 2 is a gate, not idle waiting. Only a hand-off (step 6) or `NEEDS_HUMAN` closes your loop. If you must end a turn mid-task, end it with `continuing` + the exact next step, never a bare status note. The orchestrator's relay wakes you.
 8. Check your PR's mergeable status after every upstream merge and report it. Never rebase unless your brief makes you a rebase session (below). Never merge, never transition or close the issue.
 
