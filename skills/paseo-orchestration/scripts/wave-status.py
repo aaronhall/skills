@@ -24,7 +24,7 @@ import tempfile
 FINISHED = ("merged", "closed", "archived", "abandoned")
 KNOWN_TOP = ("settings", "wave", "baseSha", "heartbeatId", "humanRulings", "trackingIssue", "tickets")
 KNOWN_TICKET = ("issue", "title", "branch", "workspaceId", "package", "packageOverrides", "worker",
-                "reviewers", "rebase", "pr", "headSha", "baseSha", "status", "verdicts", "openQuestions")
+                "reviewers", "rebase", "pr", "headSha", "baseSha", "status", "verdicts", "openQuestions", "extraPaths")
 PLAYBOOK = ("orchestrator.md", "models.md", "packages.md")
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_VALUE = 600       # characters shown of one setting, override or verdict
@@ -75,6 +75,8 @@ def ticket_lines(number, ticket):
         lines.append("    " + "  ".join(facts))
     if ticket.get("packageOverrides"):
         lines.append(f"    packageOverrides: {short(ticket['packageOverrides'])}")
+    if ticket.get("extraPaths"):  # never shortened: checked before granting the same files again
+        lines.append(f"    extraPaths: {compact(ticket['extraPaths'])}")
     lines.append(agent_line("worker", ticket.get("worker")))
 
     reviewers = ticket.get("reviewers")

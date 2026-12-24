@@ -91,6 +91,10 @@ class WaveStatusTest(unittest.TestCase):
         self.assertIn("one hand-edited question", out)
         self.assertEqual(out.count("WAITING ON THE HUMAN"), 2)
 
+    def test_granted_paths_are_shown(self):
+        self.write({"tickets": {"7": {"status": "running", "extraPaths": ["README.md", "docs/a.md"]}}})
+        self.assertIn('extraPaths: ["README.md","docs/a.md"]', self.run_script().stdout)
+
     def test_unknown_status_counts_as_live(self):
         self.write({"tickets": {"5": {"status": "blocked-on-ci"}, "6": {}}})
         out = self.run_script().stdout
