@@ -22,7 +22,7 @@ import sys
 import tempfile
 
 FINISHED = ("merged", "closed", "archived", "abandoned")
-KNOWN_TOP = ("settings", "wave", "baseSha", "heartbeatId", "humanRulings", "trackingIssue", "tickets")
+KNOWN_TOP = ("settings", "wave", "baseSha", "heartbeatId", "usageAlarms", "humanRulings", "trackingIssue", "tickets")
 KNOWN_TICKET = ("issue", "title", "branch", "workspaceId", "package", "packageOverrides", "worker",
                 "reviewers", "rebase", "pr", "headSha", "baseSha", "status", "verdicts", "openQuestions", "extraPaths")
 PLAYBOOK = ("orchestrator.md", "models.md", "packages.md")
@@ -137,7 +137,8 @@ def render(state, path):
 
     lines = [f"Wave state: {os.path.abspath(path)} ({size / 1000:.1f} KB, last changed {changed})",
              f"wave={state.get('wave')}  baseSha={state.get('baseSha')}  heartbeatId={state.get('heartbeatId')}",
-             f"trackingIssue={compact(state.get('trackingIssue'))}", "", "Settings:"]
+             f"trackingIssue={compact(state.get('trackingIssue'))}",
+             f"usageAlarms={compact(state.get('usageAlarms') or 'none set')}", "", "Settings:"]
     settings = state.get("settings")
     if isinstance(settings, dict):
         lines += [f"- {k}: {short(v)}" for k, v in settings.items() if v not in ("", None, [], {})]

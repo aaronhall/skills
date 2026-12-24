@@ -8,6 +8,15 @@
 - The PR diff for the base→head SHAs in your brief. r1 and r2 round 1 (or, under an execution package, the first round of each stage) cover the whole diff; fix-verification rounds cover the **new range only**.
 - The worker's reading list and the definition of done, both from your brief.
 
+## After a compaction
+
+A compaction replaces your conversation with a summary, and this file and your brief go with it. Nothing announces it. If your conversation opens with a summary, or you can't see the full text of this file and your brief in it, then before anything else:
+
+1. Read this file and your brief again in full. Your system prompt has both paths. If your brief makes the round blind, it still is.
+2. Read the issue, and whatever your own review file for this round already holds.
+3. Take the SHA range from the orchestrator's latest message, or from the brief if this is your first round. If your summary doesn't give the range for a later round, end your turn by asking for it. Never guess it.
+4. Read the diff for that range again. Don't give a verdict from the summary: it says what you thought, not what the code does.
+
 ## Output contract
 
 - Write the full record to your review file (path in the brief). It's the only path you may write.
