@@ -7,6 +7,7 @@ delete the old heartbeat by its recorded ID, create the new one.
 
 Usage:  python3 render-heartbeat.py [--state .pi/wave-state.json]
         python3 render-heartbeat.py --ids      # live worker + rebase worker agent IDs
+        python3 render-heartbeat.py --cron     # cron for settings.heartbeatMinutes (default 30)
 
 --state defaults to .pi/wave-state.json relative to the current directory.
 The context warn threshold comes from settings.contextWarnTokens (default 250000).
@@ -22,6 +23,8 @@ TICK_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tick-iss
 CTX_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paseo-ctx-usage.py")
 
 DEFAULT_CTX_WARN = 250_000
+DEFAULT_MINUTES = 30
+STALL_MINUTES = 20  # an age, so one sweep can spot a stall however far apart sweeps are
 # Lanes the heartbeat doesn't poll (finished, or parked waiting on the human).
 INACTIVE_STATUSES = ("parked", "merged", "closed", "archived", "abandoned")
 
@@ -54,6 +57,14 @@ def live_tickets(state):
     ]
 
 
+def cron(state):
+    """The heartbeat interval as a cron expression."""
+    minutes = (state.get("settings") or {}).get("heartbeatMinutes") or DEFAULT_MINUTES
+    if not isinstance(minutes, int) or minutes < 1 or 60 % minutes:
+        sys.exit(f"render-heartbeat: settings.heartbeatMinutes must divide 60 evenly, got {minutes!r}")
+    return "0 * * * *" if minutes == 60 else f"*/{minutes} * * * *"
+
+
 def render(state):
     settings = state.get("settings") or {}
     ctx_warn = settings.get("contextWarnTokens") or DEFAULT_CTX_WARN
@@ -72,8 +83,8 @@ def render(state):
         f"`python3 {CTX_SCRIPT} <id> | grep CONTEXT`. Report ONLY if something "
         "needs orchestrator action: status changed to idle/closed/error, an "
         f"attentionReason you haven't handled, CONTEXT tokens above {ctx_warn} (warn-only, never "
-        "a stop), CONTEXT unavailable for a pi agent, or updatedAt unchanged across two "
-        "consecutive sweeps while status is running (possible stall). Always "
+        "a stop), CONTEXT unavailable for a pi agent, or updatedAt more than "
+        f"{STALL_MINUTES} minutes old (compare with `date -u`) while status is running (possible stall). Always "
         "include the CONTEXT line for each live worker in any report.",
         "If every live worker is running with a recent updatedAt and nothing "
         "needs attention, reply with exactly: ALL-QUIET",
@@ -122,9 +133,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", default=".pi/wave-state.json")
     ap.add_argument("--ids", action="store_true", help="print live worker and rebase worker agent IDs only")
+    ap.add_argument("--cron", action="store_true", help="print the heartbeat's cron expression only")
     args = ap.parse_args()
 
     state = load(args.state)
+
+    if args.cron:
+        print(cron(state))
+        return 0
 
     if args.ids:
         for _issue, t in live_tickets(state):

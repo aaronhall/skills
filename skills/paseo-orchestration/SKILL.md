@@ -43,7 +43,7 @@ If there's no state file, or it describes other work than your summary does, tel
 | `reviewer.md` | reviewers | Reviewer role prompt. Don't follow it yourself. |
 | `after-compaction.md` | any role, after a compaction | Meant to be injected by a Claude Code hook (`SessionStart`, matcher `compact`), so its text must stay under 10,000 characters. Sends each agent back to its own files by its `role` label. |
 | `scripts/wave-status.py` | you | Prints the live part of the wave state file, and moves finished tickets out of it (`--archive`). Tests: `scripts/test_wave_status.py`. |
-| `scripts/render-heartbeat.py` | you | Renders the watchdog heartbeat prompt from the wave state file. |
+| `scripts/render-heartbeat.py` | you | Renders the watchdog heartbeat prompt from the wave state file, and its cron (`--cron`). |
 | `scripts/usage-alarms.py` | you | Reads when the Claude and OpenCode Go limits reset and says which alarms to set, so a wave resumes after hitting one. Tests: `scripts/test_usage_alarms.py`. |
 | `scripts/paseo-ctx-usage.py` | you, heartbeats | Measures a pi agent's real context size (Paseo's `LastUsage` doesn't). |
 | `scripts/tick-issue.py` | you, workers | The only sanctioned way to edit an issue body (tracking-issue ticks, body rewrites). Verifies before and after writing. Tests: `scripts/test_tick_issue.py`. |
