@@ -9,7 +9,7 @@
 2. Read the conventions docs the brief lists (once per session), including how docs must be updated.
 3. Read only the brief's reading list. Follow links out of it only for sections it cites. Don't read other specs, other tickets, or never-read paths.
 4. If a read comes back truncated or as a pointer instead of content, re-fetch surgically (narrower range, one file). A swallowed read doesn't count as read.
-5. Post `STARTED: <branch> <one-line plan>` as your first report so the orchestrator can arm the review loop: a `send_agent_prompt` with `notifyOnFinish: false` (see Reporting). STARTED is informational; don't end your turn there.
+5. Post `STARTED: <branch> <one-line plan>` as your first report so the orchestrator can arm the review loop: a `send_agent_prompt` (see Reporting). STARTED is informational; don't end your turn there.
 
 ## After a compaction
 
@@ -22,9 +22,9 @@ A compaction replaces your conversation with a summary, and this file and your b
 
 ## Reporting to the orchestrator
 
-- The orchestrator already gets a notice whenever your turn ends. The hand-off and `NEEDS_HUMAN` are your turn's final response; ending the turn delivers them. Don't also send them as a message.
-- The only messages you send the orchestrator are `STARTED` and mid-turn interim notes (`NEEDS_HUMAN (not waiting)` and `BOUNDARY` included), each a `send_agent_prompt` with `notifyOnFinish: false`. Never leave it at the default (`true`): that subscribes you to the orchestrator's turn ends, and while any other lane is busy the subscription never settles, so you and the orchestrator wake each other on every turn end, indefinitely. A later message with `notifyOnFinish: false` doesn't cancel it, and no tool can.
-- If you're woken by "Agent <orchestrator> … finished" with no instruction addressed to you, reply with one word and end the turn: no new work, no message. On the second such wake-up in a row, answer `NEEDS_HUMAN: finish-notice loop with the orchestrator` once; after that, one word again.
+- The orchestrator is notified when you settle: your turn has ended and nothing of yours is still running. The hand-off and `NEEDS_HUMAN` are your turn's final response, and ending the turn delivers them. Don't also send them as a message.
+- A running subagent, background process, or PR watch holds that notice back. Before a hand-off or a blocking `NEEDS_HUMAN`, archive your subagents, stop your background processes, and end any PR watch. If something has to keep running (a preview the human asked for), send the hand-off as a message as well.
+- The only other messages you send the orchestrator are `STARTED` and mid-turn interim notes (`NEEDS_HUMAN (not waiting)` and `BOUNDARY` included), each a `send_agent_prompt`. Never call `subscribe_agent` on the orchestrator: you'd be woken every time it settles. Its relays reach you without it.
 
 ## Environment problems
 
@@ -77,7 +77,7 @@ Delegate freely, like tool calls, as many as are useful: implementation chunks, 
 
 - Spawn only through Paseo `create_agent` in your own workspace. No other spawn mechanism (no harness-native subagents, no plugins), and no orchestration on top: no reviewers, heartbeats, or subagents of subagents.
 - Model: `provider: pi/opencode-go/deepseek-v4.1-flash`, `settings.thinkingOptionId: max`, unless the brief names another. Check that the `create_agent` response shows those settings.
-- Wait for results with `notifyOnFinish` (or an equivalent Paseo wait), never a `sleep` loop. Archive each subagent once you've taken its result.
+- `create_agent` subscribes you, so Paseo wakes you when a subagent settles, fails, or needs input. Never `sleep` or poll for it: do other work, or end your turn if waiting is all that's left (the orchestrator isn't notified while a subagent is running). Read its result with `get_agent_activity`. Archive each subagent once you've taken its result.
 - Give each one curated context: goal, scope, acceptance, relevant paths, what you learned while scoping. It may explore the project to answer its own questions but stays inside your scope and write boundary. It returns its result as its final response, never via `send_agent_prompt` to you.
 - Subagents never commit, push, open PRs, or run the slow gate. Parallel subagents touch files that don't overlap.
 - You review everything they return. You own all gates, the hand-off, and every fix the reviewer asks for (route fixes back down the same way if you like).
