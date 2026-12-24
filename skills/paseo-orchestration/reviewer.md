@@ -18,6 +18,17 @@ A compaction replaces your conversation with a summary, and this file and your b
 3. Take the SHA range from the orchestrator's latest message, or from the brief if this is your first round. If your summary doesn't give the range for a later round, end your turn by asking for it. Never guess it.
 4. Read the diff for that range again. Don't give a verdict from the summary: it says what you thought, not what the code does.
 
+## After an interruption
+
+A usage limit, a pause, or a cancelled turn can stop you in the middle of a write. When you're told you were stopped, or see that your last turn was cut off, do this before any other work:
+
+1. Look at your last few tool calls. Any without a result, or that ended in an error or a cancellation, may have happened fully, partly, or not at all.
+2. Read your review file. If it was being written, or it's cut short, write it again in full instead of patching it.
+3. Stop any process you left running, and run again from the start any check that was cut off. It has no result.
+4. Read again whatever part of the diff you hadn't finished, then carry on. Don't send the envelope until its counts match the review file.
+
+You still write only your review file. If you find the worker's files damaged, report that as a finding.
+
 ## Output contract
 
 - Write the full record to your review file (path in the brief). It's the only path you may write.
