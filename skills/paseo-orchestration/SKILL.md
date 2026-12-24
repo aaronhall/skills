@@ -41,7 +41,7 @@ If there's no state file, or it describes other work than your summary does, tel
 | `packages.md` | you, now, in full | Named execution packages (worker + review pipeline) assignable per lane. |
 | `worker.md` | workers | Worker role prompt. Don't follow it yourself. |
 | `reviewer.md` | reviewers | Reviewer role prompt. Don't follow it yourself. |
-| `after-compaction.md` | any role, after a compaction | Meant to be injected by a Claude Code hook (`SessionStart`, matcher `compact`), so its text must stay under 10,000 characters. Sends each agent back to its own files by its `role` label. |
+| `after-compaction.md` | any role, after a compaction | The `claude-po-orchestrator` and `claude-po-subordinate` providers inject it from this path after every compaction, so don't move it, and keep it under 10,000 characters. Sends each agent back to its own files by its `role` label. |
 | `scripts/wave-status.py` | you | Prints the live part of the wave state file, and moves finished tickets out of it (`--archive`). Tests: `scripts/test_wave_status.py`. |
 | `scripts/render-heartbeat.py` | you | Renders the watchdog heartbeat prompt from the wave state file, and its cron (`--cron`). |
 | `scripts/usage-alarms.py` | you | Reads when the Claude and OpenCode Go limits reset and says which alarms to set, so a wave resumes after hitting one. Tests: `scripts/test_usage_alarms.py`. |
@@ -51,6 +51,8 @@ If there's no state file, or it describes other work than your summary does, tel
 Resolve this directory to an absolute path once (the directory containing this `SKILL.md`, symlinks resolved) and record it as `settings.skillDir` in the wave state file. Briefs point subagents at `<skillDir>/worker.md` or `<skillDir>/reviewer.md` by absolute path. Don't name this skill in briefs.
 
 ## Start (first time only)
+
+On Claude, this session should run on the `claude-po-orchestrator` provider. It compacts at about 250k tokens and then sends you back to your playbook. Your own `list_agents` entry shows your `provider`. If it's another Claude provider, tell the human before Setup and let them choose whether to restart there or carry on.
 
 1. Read `orchestrator.md`, `models.md`, and `packages.md` in full.
 2. Run **Setup** (`orchestrator.md`) with the human. Nothing launches until every Setup item is settled and recorded.
