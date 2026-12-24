@@ -104,6 +104,22 @@ class Render(unittest.TestCase):
         self.assertTrue(os.path.isfile(rh.CTX_SCRIPT), "rendered prompt points at a missing script")
         self.assertIn(f"python3 {rh.CTX_SCRIPT} <id> | grep CONTEXT", out)
 
+    def test_stall_is_judged_by_age_not_by_counting_sweeps(self):
+        out = rh.render(state())
+        self.assertIn("updatedAt more than 20 minutes old", out)
+        self.assertNotIn("consecutive", out)
+
+    def test_cron_defaults_to_30_minutes_and_follows_settings(self):
+        self.assertEqual(rh.cron(state()), "*/30 * * * *")
+        self.assertEqual(rh.cron(state(settings=None)), "*/30 * * * *")
+        self.assertEqual(rh.cron(state(settings={"heartbeatMinutes": 10})), "*/10 * * * *")
+        self.assertEqual(rh.cron(state(settings={"heartbeatMinutes": 60})), "0 * * * *")
+
+    def test_cron_rejects_intervals_cron_cannot_express(self):
+        for minutes in (45, 90, -5, "30", 7.5):
+            with self.subTest(minutes=minutes), self.assertRaises(SystemExit):
+                rh.cron(state(settings={"heartbeatMinutes": minutes}))
+
     def test_ctx_warn_default(self):
         self.assertIn("CONTEXT tokens above 250000 ", rh.render(state()))
 
@@ -336,6 +352,10 @@ class Main(unittest.TestCase):
     def test_ids_prints_nothing_when_no_live_workers(self):
         code, out = self.run_main("--state", self.write_state(state()), "--ids")
         self.assertEqual((code, out), (0, ""))
+
+    def test_cron_flag_prints_only_the_cron(self):
+        code, out = self.run_main("--state", self.write_state(state()), "--cron")
+        self.assertEqual((code, out), (0, "*/30 * * * *\n"))
 
     def test_missing_state_file_exits(self):
         with self.assertRaises(SystemExit) as cm:
