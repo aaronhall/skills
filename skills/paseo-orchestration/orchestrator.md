@@ -33,7 +33,7 @@ Settle every item with the human, then record the answers under `settings` in th
 9. **Hosts.** Whether any agent runs on another Paseo host. Agents on another host can't read `<skillDir>` or this machine's paths; settle how they get their role files before spawning there.
 10. **Pre-flight.** Run `git fetch origin`, `gh auth status`, and Paseo `list_providers`, and report any failure. Never work around an environment problem (auth, network, missing tools, permissions). Surface it to the human and wait.
 
-Once per repo, before the first wave: add `.pi/wave-state.json` and `.pi/wave-history.jsonl` (and the local review directory, if review records stay local) to `$(git rev-parse --git-common-dir)/info/exclude`. Never edit the project's `.gitignore` for this.
+Once per repo, before the first wave: add `.pi/wave-state.json`, `.pi/wave-history.jsonl`, and `.pi/briefs/` (and the local review directory, if review records stay local) to `$(git rev-parse --git-common-dir)/info/exclude`. Never edit the project's `.gitignore` for this.
 
 ## Wave state file
 
@@ -46,6 +46,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json` and `.pi/wave-hi
                 "mergeStrategy": "", "mergeAuthorization": "",
                 "contextWarnTokens": 250000, "contextSplitTokens": 450000 },
   "wave": "", "baseSha": "", "heartbeatId": null, "humanRulings": [],
+  "usageAlarms": { "<subscription>/<window>": { "id": "", "at": "" } },
   "trackingIssue": { "issue": 0, "headings": 0, "lanes": 0 },
   "tickets": {
     "<issue>": { "issue": 0, "title": "", "branch": "", "workspaceId": "",
@@ -105,7 +106,7 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 - One ticket = one Paseo workspace = one git worktree = one branch = one worker session. Never give a session two tickets. Never ask a worker to touch another worker's branch.
 - Spawn through Paseo MCP tools, never the CLI in bash:
   1. `create_workspace`: `isolation: "worktree"`, `mode: "branch-off"`, `branchName` per the branch pattern, `baseBranch: "origin/<base>"` (explicit remote-tracking ref). Returns `workspaceId`.
-  2. `create_agent`: `title`, `provider` (per `models.md`), `initialPrompt` (the brief), `labels: { issue, role }`, `workspaceId`, `settings` (`thinkingOptionId`, plus `modeId` only if the harness has modes). The synchronous response is the spawn confirmation; there's nothing further to wait for. `notifyOnFinish` defaults to true and wakes you when the turn ends, errors, or needs permission.
+  2. `create_agent`: `title`, `provider` (per `models.md`), `initialPrompt`, `labels: { issue, role }`, `workspaceId`, `settings` (`thinkingOptionId`, `systemPrompt` per **Briefs that survive compaction**, plus `modeId` only if the harness has modes). The synchronous response is the spawn confirmation; there's nothing further to wait for. `notifyOnFinish` defaults to true and wakes you when the turn ends, errors, or needs permission.
   3. Reviewers go in the worker's `workspaceId`.
 - Agents on another Paseo host: keep `{ serverId, agentId }` together on every call.
 - Titles `<N> worker` / `<N> review r<n>`; labels `issue=<N>`, `role=worker|reviewer`. This keeps `paseo ls --label issue=<N>` legible.
@@ -114,7 +115,7 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 - One writer per worktree. The reviewer may write exactly one path: its review file. Everything else is read-only for it.
 - PRs target the base branch from Setup, nothing else.
 - Sending to an agent: `send_agent_prompt`. Pass `activeTurnBehavior: "queue"` for relays; the default for agent senders is `steer`. The target is normally idle after its hand-off, so either starts a turn, but `queue` keeps a relay from joining a turn that's still running. Use `steer` only for a correction that can't wait (an unread steer is lost if the turn stops), and `interrupt` only to stop a wrong direction.
-- The CLI is for humans at terminals and for debugging. Permitted shell forms: `paseo run --no-wait -q …` (spawn; capture the printed ID), `paseo send --no-wait …`, and read-only one-shots `paseo ls [--label …]`, `paseo inspect <id>`, `paseo logs <id>` (never follow or stream), then end the turn. (It's `provider ls`, not `provider list`.) Banned: bare `paseo run` and bare `paseo send` (both wait by default; `run` has no wait limit by default), `paseo wait`, `paseo attach` (streams). Each holds your turn until someone kills it, and killing the waiter orphans the worker. CLI-spawned children don't register finish notifications; MCP `create_agent` does.
+- The CLI is for humans at terminals and for debugging. Permitted shell forms: `paseo run --no-wait -q …` (spawn; capture the printed ID), `paseo send --no-wait …`, and read-only one-shots `paseo ls [--label …]`, `paseo inspect <id>`, `paseo logs <id>` (never follow or stream), then end the turn. `scripts/usage-alarms.py` calls `paseo usage ls` for you. (It's `provider ls`, not `provider list`.) Banned: bare `paseo run` and bare `paseo send` (both wait by default; `run` has no wait limit by default), `paseo wait`, `paseo attach` (streams). Each holds your turn until someone kills it, and killing the waiter orphans the worker. CLI-spawned children don't register finish notifications; MCP `create_agent` does.
 
 ## Tool-output discipline
 
@@ -132,9 +133,21 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 3. Reading list. Paste a curated list into the brief: the issue, the exact doc/spec sections it cites (with paths), the conventions docs from Setup, and `<skillDir>/worker.md`. Workers don't go hunting.
 4. Split/inherit launches (follow-ups building on unmerged code): create the ref first (`git branch <new> <head-sha>` in the source worktree), then `create_workspace` with `mode: "checkout-branch"`. Verify the tip equals the expected SHA; the merge-base check against the base doesn't apply, because the base is unmerged by design. The brief must say: no self-rebase (NEEDS_HUMAN before any rebase), stay out of the sibling's files and symbols, merge order is the orchestrator's call.
 
+## Briefs that survive compaction
+
+A worker or reviewer that gets compacted keeps its system prompt and loses its role file and brief. So put the brief in a file, and point at both from the system prompt. For every worker, reviewer, and rebase session:
+
+1. Write the brief once, to `.pi/briefs/<N>-<worker|r<n>|rebase|rebase-r<n>>.md` in your checkout.
+2. `initialPrompt` is only: "Read `<role file>` in full, then your brief `<brief file>`, and follow them." Absolute paths.
+3. `settings.systemPrompt` is this, filled in:
+
+   > You are the `<worker|reviewer|rebase session>` for issue #`<N>`. Your rules are in `<role file>` and your task is in `<brief file>`. A compaction removes both from your conversation and nothing announces it. If the conversation opens with a summary of earlier work, or you can't see the full text of both files in it, read both in full before you do or answer anything else, then follow "After a compaction" in the role file. Remembering them isn't having them.
+
+An agent on another host can't read your files: give it the brief inline and the role file as settled in Setup (item 9), and name paths on its own host in the system prompt.
+
 ## Worker brief template
 
-- First line: "Read `<skillDir>/worker.md` and follow it. This brief supplies its project specifics."
+- First line: "Follow `<skillDir>/worker.md`. This brief supplies its project specifics."
 - Title + Goal (1–2 sentences). Labels `issue=<N>`, `role=worker`.
 - Repo (`owner/name`), base branch, branch name.
 - Scope and Non-goals as the issue states them, and the exact doc/spec sections with paths. Add no design choices, suggested approach, or interpretation of your own.
@@ -152,7 +165,7 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 
 ## Reviewer brief template
 
-- First line: "Read `<skillDir>/reviewer.md` and follow it. This brief supplies its project specifics."
+- First line: "Follow `<skillDir>/reviewer.md`. This brief supplies its project specifics."
 - Labels `issue=<N>`, `role=reviewer`; the worker's `workspaceId`. Tier, model, and thinking per the human's assignment for this ticket; never filled in from a previous wave.
 - Inputs: repo, issue, PR number, base→head SHAs (follow-up rounds: the new range only, not full history), the worker's reading list, the definition of done.
 - Review file path: `<review-dir>/<issue>-r<n>.md`, the only path it may write. No product edits, commits, pushes, or merges.
@@ -174,11 +187,26 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 - If review records are committed: after every worker hand-off, check the worker worktree's `git status --short` for an untracked review file, and if present, steer a close-out commit (docs only, push, report head SHA). Nobody else owns this step.
 - Rebase last. Never rebase mid-loop; the lane finishes review and its gates on its own base. The rebase follows **Rebasing**.
 - Context guard: track each worker's context every sweep with `python3 <skillDir>/scripts/paseo-ctx-usage.py <full-agent-uuid> | grep CONTEXT` (pi workers on this host only; anything else prints `CONTEXT: unavailable`, so raise it with the human at Setup). Warn only above `settings.contextWarnTokens`; never stop progress for context alone. If a worker nears `settings.contextSplitTokens` with no hand-off in sight, plan a scope split with the human before the ceiling; don't let it churn silently. Lower both thresholds for workers on models with smaller context windows. Reviewers' guard is the new-range-only rule.
-- Watchdog (finish notifications can drop): while any lane is active, keep exactly one heartbeat for the whole wave (`create_heartbeat`, cron `*/5 * * * *`, actionables only, covering every live agent by ID including a `paseo-ctx-usage.py` CONTEXT line per worker, bounded with `expiresIn` / `maxRuns` to about 2h). Never one heartbeat per ticket. Render its prompt with `python3 <skillDir>/scripts/render-heartbeat.py --state .pi/wave-state.json`; never hand-write or edit it. Rotation = re-render, `delete_heartbeat` by the recorded ID, `create_heartbeat`, record the new ID. A successful delete is the confirmation (there's no heartbeat list tool). Rotate on material roster changes; a stale prompt between rotations is harmless. The turn that parks or lands the last active lane deletes the heartbeat (or narrows it to the remaining active lanes). Never leave a heartbeat polling an all-parked roster; re-arm on the next spawn or steer.
+- Watchdog (finish notifications can drop): while any lane is active, keep exactly one watchdog heartbeat for the whole wave (usage alarms are separate, see **Usage limits**; `create_heartbeat`, cron `*/5 * * * *`, actionables only, covering every live agent by ID including a `paseo-ctx-usage.py` CONTEXT line per worker, bounded with `expiresIn` / `maxRuns` to about 2h). Never one heartbeat per ticket. Render its prompt with `python3 <skillDir>/scripts/render-heartbeat.py --state .pi/wave-state.json`; never hand-write or edit it. Rotation = re-render, `delete_heartbeat` by the recorded ID, `create_heartbeat`, record the new ID. A successful delete is the confirmation (there's no heartbeat list tool). Rotate on material roster changes; a stale prompt between rotations is harmless. The turn that parks or lands the last active lane deletes the heartbeat (or narrows it to the remaining active lanes). Never leave a heartbeat polling an all-parked roster; re-arm on the next spawn or steer.
 - Finish-notice loop guard. Your own `create_agent` / `send_agent_prompt` keep the default `notifyOnFinish: true`; relays and hand-offs need the wake-up. A worker or reviewer that messages you with the default is now subscribed to your turn ends too. While any other lane is busy, neither subscription settles: each of your turn ends wakes it, and each of its turn ends wakes you. Signature: repeated `Agent <id> … finished` notices from one agent with "It still has agents it is waiting on" and no new content ("Still waiting", a status repeat). Replying can't break it, because every turn end notifies the other side, and Paseo has no tool to cancel a subscription. On the second content-free notice in a row from one agent, tell the human: agent ID, the signature, and the ways out (a human cancel of that agent's turn mid-flight ends your follow of it until your next relay; archiving it; or waiting until no other lane is busy). Until they decide, answer its notices with one word.
 - Never idle-wait on another session: no unbounded `sleep` loops, no repeated `inspect`/`logs` polls that capture nothing. Fire (`create_agent` / `send_agent_prompt`), end the turn, resume on the wakeup. Any wait you do hold has a bound (timeout, max iterations), so a kill never leaves orphans.
 - Attention priority: unblock the workforce before merging. When a steer (fix relay, NEEDS_HUMAN answer, permission decision, stall nudge) and a merge are both ready, serve the steer first; an idle worker burns wall-clock while a merge waits safely. Exception: a merge that unblocks a waiting downstream lane (e.g. the next ticket in a same-file chain) counts as unblocking. Land it first, then serve the steers.
 - Never expand a ticket mid-flight ("while you're in there…"). Open a new issue instead.
+
+## Usage limits
+
+Claude and OpenCode Go each stop every agent on them when a limit runs out, you included if you run on that subscription. Nothing restarts them afterward, so set alarms for the resets before that happens.
+
+1. **Set the alarms** before the first spawn of a wave, with your watchdog: run `python3 <skillDir>/scripts/usage-alarms.py --state .pi/wave-state.json`. It reads the reset times and prints which alarms to create, keep, and delete, with the exact `create_heartbeat` values and prompt. Do what it prints and record the result in `usageAlarms`. If it fails, tell the human that the wave won't resume by itself.
+2. **When an agent stops on a usage limit** (its turn errors, or ends with `USAGE-LIMIT`), don't retry it, replace it, or change its model. Run the script again if `usageAlarms` has no alarm for that subscription, then carry on with lanes on the other one. Leave the ticket's status as it is, so the alarm finds it.
+3. **When an alarm rings:**
+   1. Run `usage-alarms.py` first and set the next alarms. If this turn gets cut off, the chain has to survive.
+   2. Run `wave-status.py`, and check every agent of every live ticket, as in a watchdog sweep. Use `list_agents` for their status: `get_agent_status` replies are many times larger.
+   3. For each agent that should be working but isn't, read its last few activity entries. If a usage limit stopped it, or it ended with `USAGE-LIMIT`, resume the same session with `send_agent_prompt`: "The usage limit has reset. Check git, running processes, and your subagents, then carry on from where you stopped. This turn ends in hand-off or NEEDS_HUMAN." For a reviewer, the last sentence is "This turn ends in your envelope." If it had finished instead, handle its result as usual. Leave running agents alone.
+   4. If you stopped yourself, pick up whatever you had in progress, and handle any hand-offs and verdicts that arrived meanwhile.
+   5. Rotate the watchdog: it may have expired.
+   6. If an agent hits the limit again straight away, another window is used up (often the weekly one). Leave it for that alarm and tell the human when it resets.
+4. **Delete them with the watchdog**, when no lane is active, and set them again with it. An idle orchestrator shouldn't wake every five hours for nothing.
 
 ## Standing patterns
 
@@ -186,7 +214,7 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 - Contract vs design: whether the work meets the issue is the reviewer's verdict. How it's built is the worker's decision. When two designs are both valid and exclude each other (e.g. a landed shape vs a branch shape), the worker settles it per **Decisions** in `worker.md` and the next review covers it; it goes to the human only if it changes what the product does or departs in a major way from the issue. During a rebase, **Rebasing** step 6 applies instead.
 - Reviewers show no progress signal while deliberating. Don't apply the worker stall rule to them. One status nudge past about 20 silent minutes; replace only with a fresh identical brief (deliberation isn't resumable).
 - The reviewer's independence is the most valuable part of the loop. Protect it: own-session reviewers, new-range discipline, no direct worker contact, no rebase demands in review.
-- Your own hygiene: one heartbeat per wave, ID recorded. After every merge (not once per wave), sync your checkout with `git fetch origin` + `git merge --ff-only origin/<base>`. Never `reset --hard`, which destroys uncommitted tracked work. `--ff-only` refuses instead of clobbering; if it refuses, stop and look.
+- Your own hygiene: one watchdog heartbeat per wave, ID recorded. After every merge (not once per wave), sync your checkout with `git fetch origin` + `git merge --ff-only origin/<base>`. Never `reset --hard`, which destroys uncommitted tracked work. `--ff-only` refuses instead of clobbering; if it refuses, stop and look.
 
 ## Previewing a worker's branch
 
@@ -217,7 +245,7 @@ Steps:
    - Each PR merged since the old base (`git log --oneline <old-base>..origin/<base>`): number, title, and linked issue.
    - The files both sides changed: the intersection of `git diff --name-only <old-base> <old-head>` and `git diff --name-only <old-base> origin/<base>`.
    - The command for the landed diff on those files: `git diff <old-base> origin/<base> -- <files>`. Give the command, not the diff.
-4. **Rebase brief.** First line: "Read `<skillDir>/worker.md` and follow its **Rebase session** section. This brief supplies its project specifics." Then: repo, issue, PR, branch, old base, old head, target, kind and conflicted files, the landed-side context from step 3, gates and teardown, headless git, secrets handling, and the hand-off fields from `worker.md`.
+4. **Rebase brief.** First line: "Follow the **Rebase session** section of `<skillDir>/worker.md`. This brief supplies its project specifics." Then: repo, issue, PR, branch, old base, old head, target, kind and conflicted files, the landed-side context from step 3, gates and teardown, headless git, secrets handling, and the hand-off fields from `worker.md`.
 5. **After the hand-off.** Check the new head is on the PR, then run `git range-diff --no-color <old-base>..<old-head> origin/<base>..<new-head>` yourself.
    - `clean`, every commit marked `=`, and the gates green from fresh state on the new head: done. No review. Any `!`, `<`, or `>` line makes it `conflicted` (a heavily changed commit shows as one dropped plus one added).
    - `conflicted`: spawn the rebase reviewer (brief below). On FAIL, relay to the rebase worker as "revise per `<file>`; disposition: binding (apply every finding; NEEDS_HUMAN on a conflict with either side's intent)", plus "this turn ends in hand-off or NEEDS_HUMAN". The same reviewer session re-reviews the new range. Cap: two rounds, outside the ticket's review cap. A FAIL on round two is an exhausted loop (**Human coordination**).
@@ -226,7 +254,7 @@ Steps:
 
 Rebase reviewer brief:
 
-- First line: "Read `<skillDir>/reviewer.md` and follow its **Rebase review** section. This brief supplies its project specifics."
+- First line: "Follow the **Rebase review** section of `<skillDir>/reviewer.md`. This brief supplies its project specifics."
 - Inputs: repo, issue, PR, old base, old head, new head, target, the conflicted files, and the same landed-side context the rebase worker got. Not the rebase worker's account of how it resolved things; its hand-off SHAs and gate evidence only.
 - Review file: `<review-dir>/<issue>-rebase-r<n>.md`, the only path it may write.
 - The usual envelope as its final response.
@@ -245,6 +273,6 @@ Rebase reviewer brief:
 
 1. Git forensics first: `status`, `rev-parse HEAD`, `branch --show-current`, rebase-merge / rebase-apply dirs, unmerged-path count. A detached HEAD + staged changes + a live rebase dir means mid-rebase, not wedged. Then check for hung child processes (`ps` for `git` and an editor): a frozen `UpdatedAt` with a live `git rebase --continue` + editor child is an editor stall. Kill only the editor (rebase state survives) and steer the retry with `GIT_EDITOR=true`. Stale timestamps alone prove nothing during gates.
 2. Nudge once, then confirm across two sweeps with zero git-state change before replacing. A slow start looks identical to a wedge; the rule is two observations, not one.
-3. Replacements inherit, never restart: same workspace and branch. The brief states exactly what's on disk (uncommitted diffs, untracked review files, rebase state) and what to keep vs redo. Forbid `git rebase --abort` without NEEDS_HUMAN.
-4. Provider errors: the first error gets a same-session retry (the canary). Retry the rest of the fleet only if the canary succeeds. If it errors too, pause worker turns, let reviewer sessions continue, and escalate to the human.
+3. Replacements inherit, never restart: same workspace and branch, new brief file. The brief states exactly what's on disk (uncommitted diffs, untracked review files, rebase state) and what to keep vs redo. Forbid `git rebase --abort` without NEEDS_HUMAN.
+4. Provider errors: a usage limit follows **Usage limits**, not this step. For anything else, the first error gets a same-session retry (the canary). Retry the rest of the fleet only if the canary succeeds. If it errors too, pause worker turns, let reviewer sessions continue, and escalate to the human.
 5. Context: a worker nearing the split threshold with no hand-off in sight gets a scope-split plan with the human before the ceiling. Same session across all rounds; subagent delegation keeps worker context flat.

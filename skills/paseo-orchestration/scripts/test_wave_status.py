@@ -95,6 +95,12 @@ class WaveStatusTest(unittest.TestCase):
         self.write({"tickets": {"7": {"status": "running", "extraPaths": ["README.md", "docs/a.md"]}}})
         self.assertIn('extraPaths: ["README.md","docs/a.md"]', self.run_script().stdout)
 
+    def test_usage_alarms_are_shown_or_reported_missing(self):
+        self.write(state())
+        self.assertIn("usageAlarms=none set", self.run_script().stdout)
+        self.write({**state(), "usageAlarms": {"claude/weekly": {"id": "al-1", "at": "2026-12-27T22:05Z"}}})
+        self.assertIn('"claude/weekly":{"id":"al-1"', self.run_script().stdout)
+
     def test_unknown_status_counts_as_live(self):
         self.write({"tickets": {"5": {"status": "blocked-on-ci"}, "6": {}}})
         out = self.run_script().stdout

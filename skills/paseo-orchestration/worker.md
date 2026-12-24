@@ -11,6 +11,15 @@
 4. If a read comes back truncated or as a pointer instead of content, re-fetch surgically (narrower range, one file). A swallowed read doesn't count as read.
 5. Post `STARTED: <branch> <one-line plan>` as your first report so the orchestrator can arm the review loop: a `send_agent_prompt` with `notifyOnFinish: false` (see Reporting). STARTED is informational; don't end your turn there.
 
+## After a compaction
+
+A compaction replaces your conversation with a summary, and this file and your brief go with it. Nothing announces it. If your conversation opens with a summary, or you can't see the full text of this file and your brief in it, then before anything else:
+
+1. Read this file and your brief again in full. Your system prompt has both paths.
+2. Read the issue (its body holds your plan) and your PR. If you're fixing review findings, read the latest review file too.
+3. Check `git status`, `git log --oneline -10`, whether a rebase is in progress, and which subagents or gates are still running. Trust these over the summary.
+4. Carry on from there. Don't post `STARTED` again, start over, or redo finished work.
+
 ## Reporting to the orchestrator
 
 - The orchestrator already gets a notice whenever your turn ends. The hand-off and `NEEDS_HUMAN` are your turn's final response; ending the turn delivers them. Don't also send them as a message.
@@ -73,6 +82,8 @@ Delegate freely, like tool calls, as many as are useful: implementation chunks, 
 - Subagents never commit, push, open PRs, or run the slow gate. Parallel subagents touch files that don't overlap.
 - You review everything they return. You own all gates, the hand-off, and every fix the reviewer asks for (route fixes back down the same way if you like).
 
+If a subagent stops on a usage limit, do its piece yourself or work on something else. If you can't go on without it, end your turn with `USAGE-LIMIT: <subscription> <what's left>`. The orchestrator wakes you after the reset; then resume that subagent instead of starting a new one.
+
 ## Hand off (every iteration)
 
 1. Headroom first. Heavy gates (e2e, integration suites) share the machine with other lanes. Check memory and CPU pressure before starting one. If the host is saturated, wait, or end the turn with `NEEDS_HUMAN: resource pressure <figures>, slow gate deferred`. A red run under pressure isn't evidence about your diff; re-run with headroom before believing it.
@@ -81,7 +92,7 @@ Delegate freely, like tool calls, as many as are useful: implementation chunks, 
 4. Commit on your branch with a message referencing the issue (`refs #N`), including the current review file if review records are committed. Push. First iteration: open the PR exactly as the brief specifies (draft or not, base, `--body-file`, first line `Closes #N.`, second line the model lineup).
 5. After each review round: push fixes, then leave a short PR comment headed `Review from <reviewer-name>`: a summary of requested changes, plus a `Diverged:` section for anything you deliberately didn't do, with reasons. The review file holds the full record; the comment is the human summary. If the relay names a disposition: **discretion** means you apply, modify, or decline each finding (everything modified or declined goes under `Diverged:`); **binding** means you apply every finding with no `Diverged:` entries, and a finding that contradicts the issue, spec, or an Acceptance line ends the turn with `NEEDS_HUMAN` quoting it.
 6. Report to the orchestrator as your turn's final response (not a message): capped structured hand-off, under 25 lines, fixed fields only: branch, PR number, head SHA, gate results (exit codes and pass counts, or remote run URL + conclusion on the same head SHA), cleanup evidence, project-specific evidence the brief asks for, failing-first proof (one line each), Non-goals held, open questions for the human (`none`, or each `NEEDS_HUMAN` block still unanswered), blockers. No narrative, no file lists, no restated plan, no pasted diffs or reviews. Everything else is in the branch.
-7. Never idle-wait on the orchestrator or reviewer: no unbounded `sleep` loops, no polls that capture nothing. The bounded remote-gate poll in step 2 is a gate, not idle waiting. Only a hand-off (step 6) or `NEEDS_HUMAN` closes your loop. If you must end a turn mid-task, end it with `continuing` + the exact next step, never a bare status note. The orchestrator's relay wakes you.
+7. Never idle-wait on the orchestrator or reviewer: no unbounded `sleep` loops, no polls that capture nothing. The bounded remote-gate poll in step 2 is a gate, not idle waiting. Only a hand-off (step 6), `NEEDS_HUMAN`, or `USAGE-LIMIT` closes your loop. If you must end a turn mid-task, end it with `continuing` + the exact next step, never a bare status note. The orchestrator's relay wakes you.
 8. Check your PR's mergeable status after every upstream merge and report it. Never rebase unless your brief makes you a rebase session (below). Never merge, never transition or close the issue.
 
 ## Rebase session
