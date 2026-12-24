@@ -204,12 +204,35 @@ Claude and OpenCode Go each stop every agent on them when a limit runs out, you 
 2. **When an agent stops on a usage limit** (its turn errors, or ends with `USAGE-LIMIT`), don't retry it, replace it, or change its model. Run the script again if `usageAlarms` has no alarm for that subscription, then carry on with lanes on the other one. Leave the ticket's status as it is, so the alarm finds it.
 3. **When an alarm rings:**
    1. Run `usage-alarms.py` first and set the next alarms. If this turn gets cut off, the chain has to survive.
-   2. Run `wave-status.py`, and check every agent of every live ticket, as in a watchdog sweep.
-   3. For each agent that should be working but isn't, read its last few activity entries. If a usage limit stopped it, or it ended with `USAGE-LIMIT`, resume the same session with `send_agent_prompt`: "The usage limit has reset. Check git, running processes, and your subagents, then carry on from where you stopped. This turn ends in hand-off or NEEDS_HUMAN." For a reviewer, the last sentence is "This turn ends in your envelope." If it had finished instead, handle its result as usual. Leave running agents alone.
-   4. If you stopped yourself, pick up whatever you had in progress, and handle any hand-offs and verdicts that arrived meanwhile.
+   2. Run `wave-status.py`. If the human has paused the wave, stop here. Otherwise check every agent of every live ticket, as in a watchdog sweep.
+   3. For each agent that should be working but isn't, read its last few activity entries. If a usage limit stopped it, or it ended with `USAGE-LIMIT`, resume the same session with the message in **Resuming stopped agents**. If it had finished instead, handle its result as usual. Leave running agents alone.
+   4. If you stopped yourself, check your own last actions (**Resuming stopped agents**, step 1 of unpausing), then pick up whatever you had in progress, and handle any hand-offs and verdicts that arrived meanwhile.
    5. Rotate the watchdog: it may have expired.
    6. If an agent hits the limit again straight away, another window is used up (often the weekly one). Leave it for that alarm and tell the human when it resets.
 4. **Delete them with the watchdog**, when no lane is active, and set them again with it. An idle orchestrator shouldn't wake every five hours for nothing.
+
+## Resuming stopped agents
+
+An agent stopped by a usage limit, a pause, or a cancelled turn may have been in the middle of changing something. Whenever you wake one, send this to the same session with `send_agent_prompt`, never a bare "continue":
+
+> You were stopped partway through a turn (<a usage limit | the wave was paused | your turn was cancelled>), maybe while changing something. Read **After an interruption** in `<skillDir>/<worker.md | reviewer.md>` and do what it says before anything else. Then carry on from where you stopped. This turn ends in <hand-off or NEEDS_HUMAN | your envelope>.
+
+A rebase session gets the worker version.
+
+**When the human pauses the wave,** record it in `humanRulings` and delete the watchdog. Keep the usage alarms. While the wave is paused, an alarm only sets the next alarms: resume nobody and launch nothing.
+
+**When the human says to unpause or resume:**
+
+1. **Check your own last actions first**, because you may have been stopped partway too. Read before you repeat:
+   - The state file: `wave-status.py` fails if it's cut short. Repair it from Paseo, git, and GitHub, and check that your last transition is in it.
+   - Launches: `list_agents` with the label `paseo.parent-agent-id` set to your own ID shows any agent you created but didn't record. Record it instead of launching another.
+   - Briefs: write one again in full if it was being written.
+   - Merges, issue edits, and cleanup: check the PR, the issue, and the workspace. A merge that went through may still need the rest of its steps.
+   - Relays: check the target's latest activity before you send one again.
+2. **Remove the pause** from `humanRulings`, then set the usage alarms and the watchdog again.
+3. **Check every agent of every live ticket.** Send the message above to each one that was stopped partway. If an agent had finished, handle its result as usual. Leave running agents alone, and leave agents waiting on the human's answer waiting.
+
+If a subscription is still used up, leave its agents for the alarm and tell the human when it resets.
 
 ## Standing patterns
 
@@ -277,5 +300,5 @@ Rebase reviewer brief:
 1. Git forensics first: `status`, `rev-parse HEAD`, `branch --show-current`, rebase-merge / rebase-apply dirs, unmerged-path count. A detached HEAD + staged changes + a live rebase dir means mid-rebase, not wedged. Then check for hung child processes (`ps` for `git` and an editor): a frozen `UpdatedAt` with a live `git rebase --continue` + editor child is an editor stall. Kill only the editor (rebase state survives) and steer the retry with `GIT_EDITOR=true`. Stale timestamps alone prove nothing during gates.
 2. Nudge once, then confirm across two sweeps with zero git-state change before replacing. A slow start looks identical to a wedge; the rule is two observations, not one.
 3. Replacements inherit, never restart: same workspace and branch, new brief file. The brief states exactly what's on disk (uncommitted diffs, untracked review files, rebase state) and what to keep vs redo. Forbid `git rebase --abort` without NEEDS_HUMAN.
-4. Provider errors: a usage limit follows **Usage limits**, not this step. For anything else, the first error gets a same-session retry (the canary). Retry the rest of the fleet only if the canary succeeds. If it errors too, pause worker turns, let reviewer sessions continue, and escalate to the human.
+4. Provider errors: a usage limit follows **Usage limits**, not this step. For anything else, the first error gets a same-session retry (the canary), with the message in **Resuming stopped agents**. Retry the rest of the fleet only if the canary succeeds. If it errors too, pause worker turns, let reviewer sessions continue, and escalate to the human.
 5. Context: a worker nearing the split threshold with no hand-off in sight gets a scope-split plan with the human before the ceiling. Same session across all rounds; subagent delegation keeps worker context flat.

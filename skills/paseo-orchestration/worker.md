@@ -20,6 +20,20 @@ A compaction replaces your conversation with a summary, and this file and your b
 3. Check `git status`, `git log --oneline -10`, whether a rebase is in progress, and which subagents or gates are still running. Trust these over the summary.
 4. Carry on from there. Don't post `STARTED` again, start over, or redo finished work.
 
+## After an interruption
+
+A usage limit, a pause, or a cancelled turn can stop you in the middle of changing something. A file write isn't guaranteed to be all or nothing, so a file can be left cut short or half updated, and a command can have finished without you seeing its result. When you're told you were stopped, or see that your last turn was cut off, do this before any other work:
+
+1. **Find what was in flight.** Look at your last few tool calls. Any that has no result, or ended in an error or a cancellation, may have happened fully, partly, or not at all. If you can't see those calls (a compaction, say), treat every uncommitted change as suspect.
+2. **Stop leftovers.** Check for processes you started that are still running: they may still be writing. Let one finish or stop it, and never start a second copy beside it. Stop only your own.
+3. **Files.** Read each file that was being written, and the whole `git diff` for a command that writes many files (a formatter, a code generator, a script). Don't patch a damaged file: write it again in full from what you meant it to contain, keeping your earlier uncommitted work in it. If an edit covered several files, check that all of them got it. Never clean up with `git checkout`, `git restore`, `git reset --hard`, `git clean`, or `git stash`, which also throw away good work.
+4. **Git.** Check `git status`, `git log --oneline -5`, and whether a rebase or merge is in progress; continue one that is, never abort it. Remove an `index.lock` only when no git process is running in this worktree. Check that the last commit holds everything it should, and compare `git ls-remote origin <branch>` with your local head to see whether a push went through.
+5. **GitHub.** Read before you repeat: the PR may already be open, the comment posted, the issue body rewritten. Never post twice.
+6. **Everything else.** Run a cut-off dependency install again. Drop and rebuild a temp database or container that was being changed. A gate that was cut off has no result: tear down what it left and run it again from the start. If something shared or permanent may be half changed and you can't tell, end the turn with `NEEDS_HUMAN`.
+7. **Subagents.** One that was stopped has the same problem and doesn't have this file. Resume it in the same session and tell it what to check, or check its files yourself.
+
+Then carry on from where you stopped. Add one line to your next hand-off: `Interrupted: <what was in flight, and what you repaired>`, or `Interrupted: nothing damaged`.
+
 ## Reporting to the orchestrator
 
 - The orchestrator is notified when you settle: your turn has ended and nothing of yours is still running. The hand-off and `NEEDS_HUMAN` are your turn's final response, and ending the turn delivers them. Don't also send them as a message.
@@ -83,7 +97,7 @@ Delegate freely, like tool calls, as many as are useful: implementation chunks, 
 - Subagents never commit, push, open PRs, or run the slow gate. Parallel subagents touch files that don't overlap.
 - You review everything they return. You own all gates, the hand-off, and every fix the reviewer asks for (route fixes back down the same way if you like).
 
-If a subagent stops on a usage limit, do its piece yourself or work on something else. If you can't go on without it, end your turn with `USAGE-LIMIT: <subscription> <what's left>`. The orchestrator wakes you after the reset; then resume that subagent instead of starting a new one.
+If a subagent stops on a usage limit, do its piece yourself or work on something else. If you can't go on without it, end your turn with `USAGE-LIMIT: <subscription> <what's left>`. The orchestrator wakes you after the reset; then resume that subagent instead of starting a new one (**After an interruption**, step 7).
 
 ## Hand off (every iteration)
 
