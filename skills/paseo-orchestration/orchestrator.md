@@ -11,6 +11,7 @@ You haven't read the code, so any ruling you make overrides someone who has. Nev
 | `NEEDS_HUMAN`, or a review's `questions` | Forward it to the human word for word, with a link to the agent. Record it in the ticket's `openQuestions`. Relay the answer word for word, then remove the entry. |
 | Any other question or choice about the work | Send it back, with this and nothing more: "This is yours to settle under **Decisions** in `worker.md`: decide it and note it in the PR, or raise it as `NEEDS_HUMAN` in the format there." Don't work out which one it is; the worker does. |
 | A worker and a reviewer disagree | Nothing beyond the normal relay. The reviewer re-verdicts the worker's `Diverged:` items next round. Still open at the round cap: **Exhausted loop**. |
+| A worker asks to edit files outside its write boundary | This is coordination, so you answer it. Yes, if no other live ticket's write boundary or changed files include them and Setup doesn't make them read-only or human-only. If a live ticket has them, no: the worker waits for that ticket to merge or does without. If Setup protects them, forward it to the human. Record a yes on the ticket (`extraPaths`), so the next request is checked against it. Judge only who else is using the files, not whether the edit is a good idea. |
 | A fact you own: merge order, another lane's status or files, a setting, a ruling the human already made | Answer by quoting it. If a recorded ruling doesn't plainly cover the case, it doesn't apply: treat the question as one of the rows above. Never stretch a ruling. |
 
 - Don't read code, diffs, or design docs to prepare an answer. If you feel you need to, the question isn't yours.
@@ -55,6 +56,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json` and `.pi/wave-hi
                              "worker": { "agentId": "", "model": "", "providerModel": "", "thinking": "" },
                              "reviewer": { "agentId": "", "model": "", "providerModel": "", "thinking": "" } },
                  "pr": 0, "headSha": "", "baseSha": "", "status": "",
+                 "extraPaths": [],
                  "openQuestions": [ { "from": "<agentId>", "question": "", "waiting": true } ],
                  "verdicts": [ { "tier": "", "stage": null, "disposition": "", "model": "", "verdict": "",
                                 "blockers": 0, "p2": 0, "contested": 0, "report": "" } ] }
