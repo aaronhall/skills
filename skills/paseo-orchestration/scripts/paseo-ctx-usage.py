@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report a Paseo agent's current context size.
 
-Paseo's `inspect` LastUsage can't be used for this: InputTokens counts only
+Paseo's own LastUsage can't be used for this: InputTokens counts only
 uncached input, and CachedTokens is summed over every request in the turn.
 The real context size is the usage of the agent's LAST request, which lives in
 the harness session log.
@@ -26,6 +26,9 @@ from typing import NoReturn
 
 PASEO_HOME = pathlib.Path(os.environ.get("PASEO_HOME") or os.path.expanduser("~/.paseo"))
 PI_AGENT_DIR = pathlib.Path(os.environ.get("PI_CODING_AGENT_DIR") or os.path.expanduser("~/.pi/agent"))
+
+# pi-bare is pi without the AGENTS.md files; its sessions are stored the same way.
+PI_HARNESSES = ("pi", "pi-bare")
 
 
 def unavailable(reason, code=1) -> NoReturn:
@@ -85,7 +88,7 @@ def main():
     print(f"harness: {provider}  model: {model}")
     print(f"session: {sess_file}")
 
-    if provider != "pi":
+    if provider not in PI_HARNESSES:
         unavailable(f"harness {provider!r} not supported, pi only")
     if not sess_file or not os.path.isfile(sess_file):
         unavailable("session file missing")

@@ -55,7 +55,7 @@ A package is a named worker + review pipeline the human assigns to a lane (one t
 | 1 | `pass` | `deepseek` | `max` | `discretion` | 1 | r1 |
 | 2 | `loop` | `opus` | `xhigh` | `binding` | 3 | r2–r4 |
 
-### C: DeepSeek builds, Spark loop, Sonnet loop
+### C: DeepSeek builds, Ember loop, Sonnet loop
 
 | Role | Model | Thinking |
 |---|---|---|
@@ -63,9 +63,9 @@ A package is a named worker + review pipeline the human assigns to a lane (one t
 
 | Stage | Kind | Reviewer | Thinking | Disposition | Cap | Rounds |
 |---|---|---|---|---|---|---|
-| 1 | `loop` | `spark` | `xhigh` | `discretion` | 2 | r1–r2 |
+| 1 | `loop` | `ember` | `xhigh` | `discretion` | 2 | r1–r2 |
 | 2 | `loop` | `sonnet` | `xhigh` | `binding` | 3 | r3–r5 |
 
-Stage round ranges are the maximum; a stage that exits early shifts the next stage's numbers down (C with spark passing on r1 puts sonnet at r2–r4).
+Stage round ranges are the maximum; a stage that exits early shifts the next stage's numbers down (C with ember passing on r1 puts sonnet at r2–r4).
 
 The worker's own subagent model (`worker.md`) is unchanged by a package unless the package says otherwise.

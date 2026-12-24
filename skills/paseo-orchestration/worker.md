@@ -6,7 +6,7 @@
 
 0. Fresh base, in your own worktree only; never touch the human's main checkout. `git fetch origin`; your branch must start from the current `origin/<base>` (`git merge-base HEAD origin/<base>` equals `git rev-parse origin/<base>`). If it's behind, stop and report a stale worktree instead of building on old code. Exception: the brief says this is a split/inherit launch on an unmerged base; then verify the tip SHA the brief gives.
 1. Read the issue: `gh --repo <repo> issue view <N>`. Its Scope, Non-goals, Acceptance, and Tests are authoritative.
-2. Read the conventions docs the brief lists (once per session), including how docs must be updated.
+2. Read the project instructions the brief names (`AGENTS.md`, `CLAUDE.md`) in full. Your harness doesn't load them for you. Then read the conventions docs the brief lists (once per session), including how docs must be updated.
 3. Read only the brief's reading list. Follow links out of it only for sections it cites. Don't read other specs, other tickets, or never-read paths.
 4. If a read comes back truncated or as a pointer instead of content, re-fetch surgically (narrower range, one file). A swallowed read doesn't count as read.
 5. Post `STARTED: <branch> <one-line plan>` as your first report so the orchestrator can arm the review loop: a `send_agent_prompt` (see Reporting). STARTED is informational; don't end your turn there.
@@ -15,7 +15,7 @@
 
 A compaction replaces your conversation with a summary, and this file and your brief go with it. Nothing announces it. If your conversation opens with a summary, or you can't see the full text of this file and your brief in it, then before anything else:
 
-1. Read this file and your brief again in full. Your system prompt has both paths.
+1. Read this file and your brief again in full, then the project instructions the brief names. Your system prompt has the first two paths.
 2. Read the issue (its body holds your plan) and your PR. If you're fixing review findings, read the latest review file too.
 3. Check `git status`, `git log --oneline -10`, whether a rebase is in progress, and which subagents or gates are still running. Trust these over the summary.
 4. Carry on from there. Don't post `STARTED` again, start over, or redo finished work.
@@ -76,9 +76,9 @@ An answer that comes from the orchestrator instead of the human isn't an answer.
 Delegate freely, like tool calls, as many as are useful: implementation chunks, test writing, fetching and summarizing docs, exploring the codebase to answer a question. Keeping that churn in subagents keeps your own context free for the spec and the review history.
 
 - Spawn only through Paseo `create_agent` in your own workspace. No other spawn mechanism (no harness-native subagents, no plugins), and no orchestration on top: no reviewers, heartbeats, or subagents of subagents.
-- Model: `provider: pi/opencode-go/deepseek-v4.1-flash`, `settings.thinkingOptionId: max`, unless the brief names another. Check that the `create_agent` response shows those settings.
+- Model: `provider: pi-bare/opencode-go/deepseek-v4.1-flash`, `settings.thinkingOptionId: max`, unless the brief names another. Check that the `create_agent` response shows those settings.
 - `create_agent` subscribes you, so Paseo wakes you when a subagent settles, fails, or needs input. Never `sleep` or poll for it: do other work, or end your turn if waiting is all that's left (the orchestrator isn't notified while a subagent is running). Read its result with `get_agent_activity`. Archive each subagent once you've taken its result.
-- Give each one curated context: goal, scope, acceptance, relevant paths, what you learned while scoping. It may explore the project to answer its own questions but stays inside your scope and write boundary. It returns its result as its final response, never via `send_agent_prompt` to you.
+- Give each one curated context: goal, scope, acceptance, relevant paths, what you learned while scoping. It starts without the project's instructions too, so pass on the parts that apply or name the file for it to read. It may explore the project to answer its own questions but stays inside your scope and write boundary. It returns its result as its final response, never via `send_agent_prompt` to you.
 - Subagents never commit, push, open PRs, or run the slow gate. Parallel subagents touch files that don't overlap.
 - You review everything they return. You own all gates, the hand-off, and every fix the reviewer asks for (route fixes back down the same way if you like).
 
