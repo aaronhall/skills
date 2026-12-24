@@ -20,6 +20,8 @@ You haven't read the code, so any ruling you make overrides someone who has. Nev
 
 ## Setup (before any worker launches)
 
+First, label your own session: `update_agent` with your agent ID (`$PASEO_AGENT_ID`) and `labels: { "role": "orchestrator" }`. After a compaction, that label is the only thing that says which role you have (`after-compaction.md`). Confirm it with `list_agents`; if it isn't there, tell the human before going on.
+
 Settle every item with the human, then record the answers under `settings` in the wave state file. Ask in one batch where you can. Propose a default when the repo makes one obvious (README, AGENTS.md, CI config, package scripts), but a guess isn't settled until the human confirms it. If something in this playbook doesn't fit the project, or a question doesn't fit any item below, ask.
 
 1. **Repo and branches.** GitHub repo (`owner/name`); every `gh` call passes `--repo` explicitly. The base branch PRs target. The human's main checkout (path): human-owned, you never edit it. Your own checkout. The branch-name pattern for worker branches (must contain the issue number). Human-only branches, labels, and paths.
@@ -109,7 +111,7 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
   2. `create_agent`: `title`, `provider` (per `models.md`), `initialPrompt`, `labels: { issue, role }`, `workspaceId`, `settings` (`thinkingOptionId`, `systemPrompt` per **Briefs that survive compaction**, plus `modeId` only if the harness has modes). The synchronous response is the spawn confirmation; there's nothing further to wait for. It also subscribes you to the agent (see **Notices** in **While workers run**); never pass `subscribe: false` or `detached: true`.
   3. Reviewers go in the worker's `workspaceId`.
 - Agents on another Paseo host: keep `{ serverId, agentId }` together on every call.
-- Titles `<N> worker` / `<N> review r<n>`; labels `issue=<N>`, `role=worker|reviewer`. This lets `list_agents` filter by lane.
+- Titles `<N> worker` / `<N> review r<n>`; labels `issue=<N>`, `role=worker|reviewer|rebaser` (a rebase reviewer is `reviewer`). Always set both. `list_agents` filters lanes by them, and after a compaction an agent finds its role from `role` alone (`after-compaction.md`): without it, the agent stops.
 - Retries and splits get a new slug suffix on the same branch pattern, never an ad-hoc name, so agents, branches, and worktree dirs stay easy to find.
 - Human-only branches are off limits: never assign workers to them, never branch worktrees from them, never merge them.
 - One writer per worktree. The reviewer may write exactly one path: its review file. Everything else is read-only for it.

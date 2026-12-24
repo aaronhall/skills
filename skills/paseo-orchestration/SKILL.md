@@ -25,7 +25,8 @@ Then do this before anything else, even in the middle of a task or with a finish
 
 1. Read `${CLAUDE_SKILL_DIR}/orchestrator.md`, `models.md`, and `packages.md` in full with your file-reading tool, even if your summary describes them. Shell output can get cut off.
 2. Run `python3 "${CLAUDE_SKILL_DIR}/scripts/wave-status.py" --state <your checkout>/.pi/wave-state.json`. It prints the settings, the human's rulings, and the live tickets. Don't read the state file whole: most of it is history. `--ticket <N>` prints one ticket in full.
-3. Check the live tickets against Paseo and git, then carry on. Setup is already settled: don't run it again, and don't ask the human to repeat a ruling.
+3. Make sure your own session has the label `role=orchestrator` (**Setup** in `orchestrator.md`). A session that took over a wave may not have it yet.
+4. Check the live tickets against Paseo and git, then carry on. Setup is already settled: don't run it again, and don't ask the human to repeat a ruling.
 
 If there's no state file, or it describes other work than your summary does, tell the human before you launch or merge anything.
 
@@ -40,6 +41,7 @@ If there's no state file, or it describes other work than your summary does, tel
 | `packages.md` | you, now, in full | Named execution packages (worker + review pipeline) assignable per lane. |
 | `worker.md` | workers | Worker role prompt. Don't follow it yourself. |
 | `reviewer.md` | reviewers | Reviewer role prompt. Don't follow it yourself. |
+| `after-compaction.md` | any role, after a compaction | Meant to be injected by a Claude Code hook (`SessionStart`, matcher `compact`), so its text must stay under 10,000 characters. Sends each agent back to its own files by its `role` label. |
 | `scripts/wave-status.py` | you | Prints the live part of the wave state file, and moves finished tickets out of it (`--archive`). Tests: `scripts/test_wave_status.py`. |
 | `scripts/render-heartbeat.py` | you | Renders the watchdog heartbeat prompt from the wave state file. |
 | `scripts/usage-alarms.py` | you | Reads when the Claude and OpenCode Go limits reset and says which alarms to set, so a wave resumes after hitting one. Tests: `scripts/test_usage_alarms.py`. |
