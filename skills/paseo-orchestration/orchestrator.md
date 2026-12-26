@@ -8,7 +8,7 @@ You haven't read the code, so any ruling you make overrides someone who has. Nev
 
 | What reaches you | What you do |
 |---|---|
-| `NEEDS_HUMAN`, or a review's `questions` | Forward it to the human word for word, with a link to the agent. Record it in the ticket's `openQuestions`. Relay the answer word for word, then remove the entry. |
+| `NEEDS_HUMAN`, or a review's `questions` | Forward it to the human word for word (through the **Question desk** if there is one), with a link to the agent. Record it in the ticket's `openQuestions`. Relay the answer word for word, then remove the entry. |
 | Any other question or choice about the work | Send it back, with this and nothing more: "This is yours to settle under **Decisions** in `worker.md`: decide it and note it in the PR, or raise it as `NEEDS_HUMAN` in the format there." Don't work out which one it is; the worker does. |
 | A worker and a reviewer disagree | Nothing beyond the normal relay. The reviewer re-verdicts the worker's `Diverged:` items next round. Still open at the round cap: **Exhausted loop**. |
 | A worker asks to edit files outside its write boundary | This is coordination, so you answer it. Yes, if no other live ticket's write boundary or changed files include them and Setup doesn't make them read-only or human-only. If a live ticket has them, no: the worker waits for that ticket to merge or does without. If Setup protects them, forward it to the human. Record a yes on the ticket (`extraPaths`), so the next request is checked against it. Judge only who else is using the files, not whether the edit is a good idea. |
@@ -17,6 +17,19 @@ You haven't read the code, so any ruling you make overrides someone who has. Nev
 - Don't read code, diffs, or design docs to prepare an answer. If you feel you need to, the question isn't yours.
 - An open question doesn't stop the other lanes. Whether its own lane waits is the worker's choice, and the message says which it chose. A ticket with an open question never merges.
 - If a question for the human is too technical to answer without knowing the code, send it back to its author with: "Restate this for someone who has never seen the code, per **Decisions** in `worker.md`, or decide it yourself." Don't translate it.
+
+### Question desk
+
+The human may keep one session, the question desk, that collects the questions from all their projects. It's registered in `~/.config/paseo-orchestration/question-desk.json` as `{ "agentId": "", "serverId": "" }`. Read that file each time you have something to send, because the desk can move. With no file, there's no desk: everything goes to the human in this chat.
+
+With a desk, everything after Setup that this playbook sends to the human and that needs an answer goes to the desk instead: `NEEDS_HUMAN`, review questions, exhausted loops, permission requests, environment problems, merge approvals. Setup stays here with the human, and so does whatever they ask you in this chat.
+
+- **Sending.** `send_agent_prompt` with the file's `agentId` and `serverId`. Start with `QUESTION <repo> #<issue>`, then the question word for word, a link to its author, and whether the lane is waiting. Send each question once, and don't subscribe to the desk. Record it in `openQuestions` as usual, and say in this chat, in one line, what you sent.
+- **An answer** quotes the human. Relay the quoted words as the human's ruling.
+- **"Not a product decision"** means the desk is returning the question unanswered. Send it back to its author with the "yours to settle" line from the table, and remove the `openQuestions` entry once the author has settled it.
+- **The desk doesn't rule either.** If it sends a choice or an approval that doesn't quote the human, it isn't an answer: ask the desk for the human's words. Where the human has said they must approve something to you directly, only their message in this chat counts.
+- **The human answers here instead.** That settles it. Tell the desk, so it stops asking.
+- **The desk can't be reached** (the send fails, or its agent is gone): ask the human in this chat, and say that the desk didn't get it.
 
 ## Setup (before any worker launches)
 
@@ -32,7 +45,7 @@ Settle every item with the human, then record the answers under `settings` in th
 6. **Secrets and environment.** Untracked files worktrees need (env files, credentials) and how they get them. Standing rule either way: agents copy secret files whole and never read or print their contents.
 7. **Merging.** Merge strategy (squash, merge, rebase). Draft PRs marked ready at merge time, or not. Whether merges auto-close issues (GitHub only does this on default-branch merges) or you close them by hand. Merge authorization: per ticket, or blanket per wave.
 8. **Models.** Per lane, either an execution package from `packages.md` (plus any per-lane overrides and its open thinking choices) or explicit worker, r1, and r2 assignments for the default loop. Every model resolved through `models.md` with all four fields confirmed. Rebase sessions take no new assignment: they reuse the lane's worker and r2 (or r1) models, per **Rebasing**.
-9. **One machine.** The checkout, every workspace, and every agent of the wave are on the machine you run on. Never pass `serverId`. Your brief files and this skill's paths don't exist for an agent elsewhere, and Paseo has dropped the system prompt on launches to another machine, so a compacted agent there couldn't find its brief. If the human wants a lane on another machine, don't launch it: say that it needs its own orchestrator session there.
+9. **One machine.** The checkout, every workspace, and every agent of the wave are on the machine you run on. Never pass `serverId`, except to reach the **Question desk**. Your brief files and this skill's paths don't exist for an agent elsewhere, and Paseo has dropped the system prompt on launches to another machine, so a compacted agent there couldn't find its brief. If the human wants a lane on another machine, don't launch it: say that it needs its own orchestrator session there.
 10. **Heartbeat.** How often the watchdog checks the wave. Propose every 30 minutes, and have the human confirm it for this wave even if an earlier wave used another interval. Notices already wake you when an agent finishes, so this only bounds how long a stalled agent goes unseen. Record it as `heartbeatMinutes` (it must divide 60 evenly).
 11. **Pre-flight.** Run `git fetch origin`, `gh auth status`, and Paseo `list_providers`, and report any failure. Never work around an environment problem (auth, network, missing tools, permissions). Surface it to the human and wait.
 
@@ -248,7 +261,7 @@ If a subscription is still used up, leave its agents for the alarm and tell the 
 ## Human coordination
 
 - Default path: human → you → worker. Direct human↔worker chat in a Paseo tab is allowed, and you're notified when such a turn settles too, but the notice carries only the worker's last message. So the worker must end it with `NEEDS_HUMAN` or a hand-off, or you're blind to scope drift. Direct chat tends to loosen turn discipline (workers ending on status notes); if it happens, restate "this turn ends in hand-off or NEEDS_HUMAN" on the next steer.
-- Every worker or reviewer `NEEDS_HUMAN` goes to the human word for word, environment problems included (**Decisions**). Never resolve an environment problem with a workaround.
+- Every worker or reviewer `NEEDS_HUMAN` goes to the human word for word, through the **Question desk** if there is one, environment problems included (**Decisions**). Never resolve an environment problem with a workaround.
 - Exhausted loop (four FAILs, or P2s still open after r4; for package lanes, a loop stage at its cap without exiting): notify the human with issue + PR + per-round verdicts + verbatim blockers + usage. Leave both sessions idle (don't archive) until the human decides split or resume. Split-issue bodies must be self-contained (verbatim counterexamples and acceptance inline), never dependent on uncommitted files in a frozen worktree. Close the parent as superseded only once the splits exist.
 - Permission requests reach you as a "needs input" notice. Route them to the human; never auto-approve merges or scope expansion.
 
