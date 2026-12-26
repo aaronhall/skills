@@ -128,9 +128,9 @@ def render(state, path=".pi/wave-state.json"):
         "wave state file, or a ticket shows merged upstream but still reads as "
         "live here (state drift).",
         "",
-        "Do NOT relay review findings, do NOT read review files, do NOT steer "
-        "workers (except as **Stalls** says), do NOT merge anything. The rest of this "
-        "sweep only surfaces drift for the orchestrator to act on.",
+        "Do NOT relay review findings, do NOT read review files. Except as "
+        "**Stalls** says, do NOT steer workers and do NOT merge anything: the rest of "
+        "this sweep only surfaces drift for the orchestrator to act on.",
     ]
     return "\n".join(lines)
 

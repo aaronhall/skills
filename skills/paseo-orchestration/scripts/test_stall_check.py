@@ -91,14 +91,32 @@ class Reviews(unittest.TestCase):
         self.assertEqual(check(ticket(verdicts=verdicts)), ["STALLED #7: review r4 failed. key: r4 FAIL"])
 
 
+    def test_a_later_pass_clears_an_old_fail(self):
+        verdicts = [{"tier": "r3", "verdict": "FAIL"}, {"tier": "r4", "verdict": "PASS"}]
+        self.assertEqual(check(ticket(verdicts=verdicts)), [])
+
+    def test_package_rounds_count_within_their_stage(self):
+        rounds = [{"tier": "r1", "stage": 1, "verdict": "FAIL"}, {"tier": "r2", "stage": 1, "verdict": "PASS"},
+                  {"tier": "r3", "stage": 2, "verdict": "FAIL"}, {"tier": "r4", "stage": 2, "verdict": "FAIL"},
+                  {"tier": "r5", "stage": 2, "verdict": "FAIL"}]
+        self.assertEqual(check(ticket(verdicts=rounds[:3])), [])
+        self.assertEqual(check(ticket(verdicts=rounds[:4])), [])
+        self.assertEqual(check(ticket(verdicts=rounds)), ["STALLED #7: review r5 failed. key: r5 FAIL"])
+
+
 class MissingClock(unittest.TestCase):
     def test_state_written_before_the_clock_existed(self):
         lines = check({"status": "running", "worker": {"agentId": "w"}})
         self.assertEqual(len(lines), 1)
         self.assertTrue(lines[0].startswith("NO CLOCK #7: set startedAt and step.at"))
 
+    def test_a_ticket_that_has_not_started_is_skipped(self):
+        for worker in ({}, {"agentId": ""}, None):
+            with self.subTest(worker=worker):
+                self.assertEqual(check({"status": "", "worker": worker}), [])
+
     def test_unusable_times_ask_for_a_clock(self):
-        for bad in ("", "soon", "2026-01-02T11:00:00", ago(-30), 5, None):
+        for bad in ("soon", "2026-01-02T11:00:00", ago(-30), 5):
             with self.subTest(value=bad):
                 self.assertIn("set startedAt in", check({**ticket(), "startedAt": bad})[0])
 

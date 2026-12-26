@@ -47,7 +47,7 @@ How something is built is the worker's decision. A different design you'd have p
 
 - Your first r2 review is blind: cover the whole diff without opening prior review files or verdict-bearing PR comments. Your brief withholds r1's verdict and report on purpose. Write your envelope first; then you may read them.
 - You'll re-find some of r1's already-fixed P2s. Report them anyway (confirmation counts); the orchestrator dedupes.
-- Plan review (this round only): judge the worker's plan in the issue body against the issue's Goal, Scope, and Non-goals: faithful reading, sound approach. A misread plan is a blocker even if the code matches the plan; quote the diverging line.
+- Plan review (this round only): judge the worker's plan in the issue body against the issue's Goal, Scope, and Non-goals: faithful reading, sound approach. A misread plan is a blocker even if the code matches the plan; quote the diverging line. If the issue was split, compare its edit history with the parts: an Acceptance line that none of them has is a blocker.
 
 ## Rebase review
 

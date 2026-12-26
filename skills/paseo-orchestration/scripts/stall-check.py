@@ -8,11 +8,11 @@ whether agents look busy. It reads the wave state file and compares times:
   its waitedMinutes
 - a step (build, a review, a fix, the slow gate): longer than settings.stepMinutes
   (default 60)
-- a review: a FAIL in round 3 or later
+- a review: the latest round is a FAIL, and the third or later (in its stage, for a package)
 
 A late ticket or step comes up again each time its time doubles. Each line ends
 with a key; once the key is in the ticket's `stalls`, that line stays quiet.
-Parked and finished tickets are skipped.
+Parked, finished, and unlaunched tickets are skipped.
 
 Usage:  python3 stall-check.py [--state .pi/wave-state.json]
 """
@@ -59,6 +59,19 @@ def late(prefix, age, base, reported):
     return f"{prefix} {level}m"
 
 
+def failed_round(ticket):
+    """The latest review round, if it's a FAIL and at least the third (of its stage, for a package)."""
+    verdicts = ticket.get("verdicts")
+    rounds = [(int(m[1]), v) for v in (verdicts if isinstance(verdicts, list) else []) if isinstance(v, dict)
+              for m in [re.fullmatch(r"r(\d+)", str(v.get("tier")))] if m]
+    if not rounds:
+        return None
+    number, latest = max(rounds, key=lambda pair: pair[0])
+    stage = latest.get("stage")
+    count = number if stage is None else len({n for n, v in rounds if v.get("stage") == stage})
+    return f"r{number}" if latest.get("verdict") == "FAIL" and count >= 3 else None
+
+
 def check(state, now):
     settings = state.get("settings")
     settings = settings if isinstance(settings, dict) else {}
@@ -68,6 +81,9 @@ def check(state, now):
     lines = []
     for number, ticket in (tickets if isinstance(tickets, dict) else {}).items():
         if not isinstance(ticket, dict) or ticket.get("status") in INACTIVE_STATUSES:
+            continue
+        worker = ticket.get("worker")
+        if not ticket.get("startedAt") and not (worker.get("agentId") if isinstance(worker, dict) else worker):
             continue
         reported = ticket.get("stalls")
         reported = reported if isinstance(reported, list) else []
@@ -80,7 +96,8 @@ def check(state, now):
         missing = [field for field, value in (("startedAt", age), ("step.at", step_age)) if value is None]
         if missing:
             lines.append(f"NO CLOCK #{number}: set {' and '.join(missing)} in the state file "
-                         "(UTC, from `date -u +%FT%TZ`, not in the future)")
+                         "(UTC, like 2026-01-31T09:00:00Z). Look up when the first worker was created and when "
+                         "the current step began; the current time would hide a late ticket")
         if age is not None:
             waited = ticket.get("waitedMinutes")
             waited = waited if isinstance(waited, (int, float)) and not isinstance(waited, bool) else 0
@@ -93,13 +110,9 @@ def check(state, now):
             key = late(f"{name} {step.get('at')}", step_age, step_limit, reported)
             if key:
                 lines.append(f"STALLED #{number}: {name} has taken {span(step_age)} (limit {step_limit} min). key: {key}")
-        verdicts = ticket.get("verdicts")
-        for verdict in verdicts if isinstance(verdicts, list) else []:
-            if not isinstance(verdict, dict) or verdict.get("verdict") != "FAIL":
-                continue
-            tier = re.fullmatch(r"r(\d+)", str(verdict.get("tier")))
-            if tier and int(tier[1]) >= 3 and f"{tier[0]} FAIL" not in reported:
-                lines.append(f"STALLED #{number}: review {tier[0]} failed. key: {tier[0]} FAIL")
+        failed = failed_round(ticket)
+        if failed and f"{failed} FAIL" not in reported:
+            lines.append(f"STALLED #{number}: review {failed} failed. key: {failed} FAIL")
     return lines
 
 
