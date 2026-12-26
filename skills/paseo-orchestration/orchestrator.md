@@ -22,14 +22,16 @@ You haven't read the code, so any ruling you make overrides someone who has. Nev
 
 The human may keep one session, the question desk, that collects the questions from all their projects. It's registered in `~/.config/paseo-orchestration/question-desk.json` as `{ "agentId": "", "serverId": "" }`. Read that file each time you have something to send, because the desk can move. With no file, there's no desk: everything goes to the human in this chat.
 
-With a desk, everything after Setup that this playbook sends to the human and that needs an answer goes to the desk instead: `NEEDS_HUMAN`, review questions, exhausted loops, permission requests, environment problems, merge approvals. Setup stays here with the human, and so does whatever they ask you in this chat.
+With a desk, everything after Setup that this playbook sends to the human and that needs an answer goes to the desk instead: `NEEDS_HUMAN`, review questions, exhausted loops, permission requests, environment problems, merge approvals. Setup stays here with the human, and so does whatever they ask you in this chat. If the human has said they must approve something to you directly, ask for it here only, and send the desk a notice that it's waiting.
 
-- **Sending.** `send_agent_prompt` with the file's `agentId` and `serverId`. Start with `QUESTION <repo> #<issue>`, then the question word for word, a link to its author, and whether the lane is waiting. Send each question once, and don't subscribe to the desk. Record it in `openQuestions` as usual, and say in this chat, in one line, what you sent.
-- **An answer** quotes the human. Relay the quoted words as the human's ruling.
-- **"Not a product decision"** means the desk is returning the question unanswered. Send it back to its author with the "yours to settle" line from the table, and remove the `openQuestions` entry once the author has settled it.
-- **The desk doesn't rule either.** If it sends a choice or an approval that doesn't quote the human, it isn't an answer: ask the desk for the human's words. Where the human has said they must approve something to you directly, only their message in this chat counts.
-- **The human answers here instead.** That settles it. Tell the desk, so it stops asking.
-- **The desk can't be reached** (the send fails, or its agent is gone): ask the human in this chat, and say that the desk didn't get it.
+- **Sending a question.** `send_agent_prompt` with the file's `agentId` and `serverId`, and `activeTurnBehavior: "queue"`. Start with `QUESTION <repo> #<issue> <id>`, where `<id>` is a short name that's unique in the wave, then the question word for word, a link to its author, whether the lane is waiting, and your own agent ID and server ID for the reply. Mark it `HUMAN ONLY` if no worker could settle it: permission requests, environment problems, exhausted loops, approvals. In its `openQuestions` entry, add the ID (`id`) and the desk's agent ID (`sentTo`). Say in this chat, in one line, what you sent. Don't subscribe to the desk.
+- **Once per desk.** Whenever you wake, compare `sentTo` in the open entries with the registered desk. If the desk has changed, or its agent is gone, send the question to the current desk, or ask here if there's none.
+- **Notices.** Send the desk `NOTICE <repo>`, with no answer expected, for anything this playbook has you report that stops work, could leave the wave stopped, or may have damaged an issue, and for contested findings before a merge. Post it here too.
+- **An answer** quotes the human and names the question. Relay the quoted words as the human's ruling. If they ask something back, put it off, or settle only part, relay them as that and keep the entry open. If you can't tell which question it answers, ask the desk.
+- **"Not a product decision"** returns a question unanswered and authorizes nothing. Send a worker's question back to it with the "yours to settle" line from the table. Send a reviewer's question to the lane's worker, word for word, with the same line; the reviewer checks the result next round. Remove the entry once the worker reports what it decided. If the worker raises it again, send it to the desk marked `HUMAN ONLY`. If the desk returns something marked `HUMAN ONLY`, keep the entry and ask the human here.
+- **The desk doesn't rule either.** A choice or an approval that doesn't quote the human isn't an answer: ask the desk for the human's words.
+- **The human answers somewhere else**, here or in the author's own tab. That settles it. If the author reports the answer, have it quote the human. Remove the entry and tell the desk, so it stops asking.
+- **The desk can't be reached** (the send fails, or its agent is gone): ask the human here, and say that the desk didn't get it.
 
 ## Setup (before any worker launches)
 
@@ -74,7 +76,7 @@ Once per repo, before the first wave: add `.pi/wave-state.json`, `.pi/wave-histo
                              "reviewer": { "agentId": "", "model": "", "providerModel": "", "thinking": "" } },
                  "pr": 0, "headSha": "", "baseSha": "", "status": "",
                  "extraPaths": [],
-                 "openQuestions": [ { "from": "<agentId>", "question": "", "waiting": true } ],
+                 "openQuestions": [ { "id": "", "from": "<agentId>", "sentTo": "<desk agentId or null>", "question": "", "waiting": true } ],
                  "verdicts": [ { "tier": "", "stage": null, "disposition": "", "model": "", "verdict": "",
                                 "blockers": 0, "p2": 0, "contested": 0, "report": "" } ] }
   }
