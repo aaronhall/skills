@@ -132,7 +132,7 @@ Issue bodies get corrupted by hand-rolled edit code (a bad slice once deleted ev
 - Titles `<N> worker` / `<N> review r<n>`; labels `issue=<N>`, `role=worker|reviewer|rebaser` (a rebase reviewer is `reviewer`). Always set both. `list_agents` filters lanes by them, and after a compaction an agent finds its role from `role` alone (`after-compaction.md`): without it, the agent stops. The reverse holds too: the `claude-po-*` providers carry that compaction hook, so they're only for sessions with a `role` label, meaning you and the agents you launch for a ticket. Never use it for a helper of your own or name it as a worker's subagent model.
 - Retries and splits get a new slug suffix on the same branch pattern, never an ad-hoc name, so agents, branches, and worktree dirs stay easy to find.
 - Human-only branches are off limits: never assign workers to them, never branch worktrees from them, never merge them.
-- One writer per worktree. The reviewer may write exactly one path: its review file. Everything else is read-only for it.
+- One writer per worktree. The reviewer may write exactly one path in it: its review file. Everything else is read-only for it.
 - PRs target the base branch from Setup, nothing else.
 - Sending to an agent: `send_agent_prompt`. Pass `activeTurnBehavior: "queue"` for relays; the default for agent senders is `steer`. The target is normally idle after its hand-off, so either starts a turn, but `queue` keeps a relay from joining a turn that's still running. Use `steer` only for a correction that can't wait (an unread steer is lost if the turn stops), and `interrupt` only to stop a wrong direction.
 - Never use the `paseo` CLI, for spawning, sending, or reading. Everything goes through Paseo's MCP tools. The one exception, `paseo usage ls`, is what `scripts/usage-alarms.py` runs for you.
@@ -186,12 +186,12 @@ A worker or reviewer that gets compacted keeps its system prompt and loses its r
 - First line: "Follow `<skillDir>/reviewer.md`. This brief supplies its project specifics."
 - Labels `issue=<N>`, `role=reviewer`; the worker's `workspaceId`. Tier, model, and thinking per the human's assignment for this ticket; never filled in from a previous wave.
 - Inputs: repo, issue, PR number, base→head SHAs (follow-up rounds: the new range only, not full history), the project's instruction files, marked as in the worker's brief, the rest of the worker's reading list, the definition of done.
-- Review file path: `<review-dir>/<issue>-r<n>.md`, the only path it may write. No product edits, commits, pushes, or merges.
+- Review file path: `<review-dir>/<issue>-r<n>.md`, the only path in the worktree it may write. No product edits, commits, pushes, or merges.
 - r2 round 1 is blind: withhold r1's verdict and report.
 - Package lanes: the round number, stage, disposition, whether this round opens the stage (whole diff, blind scour, earlier stages' verdicts and reports withheld), and the ticket's round cap. Discretion stages: the `Contested` section and the `contested` envelope field per `packages.md`.
 - No technical hints of your own about where to look or what might be wrong. The reviewer finds the risky parts itself (`reviewer.md`).
 - Output contract: findings go in the review file; the final message is the envelope only: `{"verdict":"PASS|FAIL","blockers":n,"p2":n,"questions":n,"report":"<review file path>"}`. This keeps review bodies out of your context.
-- Final round (r4, or the package's last): ask for a slicing recommendation if the verdict is FAIL.
+- Final round before the cap: ask for a slicing recommendation if the verdict is FAIL.
 - Never demand a rebase in review; merge order is your call.
 
 ## While workers run
@@ -202,7 +202,7 @@ A worker or reviewer that gets compacted keeps its system prompt and loses its r
 - A worker iteration ends with commits + push + a short PR comment headed `Review from <reviewer-name>` (requested changes summary + divergences). Relay divergences to the reviewer on its next round.
 - Blind-r2 dedupe: the scour pass will re-find some of r1's already-fixed P2s; that's confirmation, not waste. Drop the fixed overlaps. Send the worker only genuinely new findings, plus any r1 item r2 shows was fixed wrong (that one is a blocker regardless of tier).
 - CI failures go back to the owning worker session only.
-- If review records are committed: after every worker hand-off, and again before you ask for the slow gate, check the worker worktree's `git status --short` for an untracked review file, and if present, steer a close-out commit (docs only, push, report head SHA). Nobody else owns this step.
+- If review records are committed: after every worker hand-off, and again before a rebase and before you ask for the slow gate, check the worker worktree's `git status --short` for an untracked review file, and if present, steer a close-out commit (docs only, push, report head SHA). Nobody else owns this step.
 - Rebase last. Never rebase mid-loop; the lane finishes review on its own base. The rebase follows **Rebasing**.
 - Context guard: track each worker's context every sweep with `python3 <skillDir>/scripts/paseo-ctx-usage.py <full-agent-uuid> | grep CONTEXT` (`pi-bare` and `pi` workers only; anything else prints `CONTEXT: unavailable`, so raise it with the human at Setup). Warn only above `settings.contextWarnTokens`; never stop progress for context alone. If a worker nears `settings.contextSplitTokens` with no hand-off in sight, plan a scope split with the human before the ceiling; don't let it churn silently. Lower both thresholds for workers on models with smaller context windows. Reviewers' guard is the new-range-only rule.
 - Watchdog (a stalled agent sends no notice): while any lane is active, keep exactly one watchdog heartbeat for the whole wave (usage alarms are separate, see **Usage limits**; `create_heartbeat`, with the interval confirmed in Setup, 30 minutes by default: `render-heartbeat.py --cron` prints the cron; actionables only, covering every live agent by ID including a `paseo-ctx-usage.py` CONTEXT line per worker, bounded with `expiresIn: "12h"`). Never one heartbeat per ticket. Render its prompt with `python3 <skillDir>/scripts/render-heartbeat.py --state .pi/wave-state.json`; never hand-write or edit it. Rotation = re-render, `delete_heartbeat` by the recorded ID, `create_heartbeat`, record the new ID. A successful delete is the confirmation (there's no heartbeat list tool). Rotate on material roster changes; a stale prompt between rotations is harmless. The turn that parks or lands the last active lane deletes the heartbeat (or narrows it to the remaining active lanes). Never leave a heartbeat polling an all-parked roster; re-arm on the next spawn or steer.
@@ -252,7 +252,7 @@ If a subscription is still used up, leave its agents for the alarm and tell the 
 ## Standing patterns
 
 - Flakes: before calling a red gate a flake, do an isolated rerun of the failing test plus a fresh-state full rerun, and check host resource pressure. When reds appear only under parallel runs, rerun serially.
-- Time limits and machine load: when a gate fails on one of these in something the change doesn't touch, the worker reruns it. The first time a given test or step does this in the wave, report it as a notice (**Question desk**), even if the rerun is green: what failed, how long it ran, and how long it normally takes. Treat `REMOTE-STALL` the same way.
+- Time limits and machine load: when a gate fails on one of these in something the change doesn't touch, the worker reruns it. The first time a given test or step does this in the wave, report it as a notice (**Question desk**), even if the rerun is green: what failed, how long it ran, and how long it normally takes. Report `REMOTE-STALL` the same way and ask the session to rerun it; if it stalls again, ask the human.
 - Contract vs design: whether the work meets the issue is the reviewer's verdict. How it's built is the worker's decision. When two designs are both valid and exclude each other (e.g. a landed shape vs a branch shape), the worker settles it per **Decisions** in `worker.md` and the next review covers it; it goes to the human only if it changes what the product does or departs in a major way from the issue. During a rebase, **Rebasing** step 6 applies instead.
 - Reviewers show no progress signal while deliberating. Don't apply the worker stall rule to them. One status nudge past about 20 silent minutes; replace only with a fresh identical brief (deliberation isn't resumable).
 - The reviewer's independence is the most valuable part of the loop. Protect it: own-session reviewers, new-range discipline, no direct worker contact, no rebase demands in review.
@@ -298,7 +298,7 @@ Rebase reviewer brief:
 
 - First line: "Follow the **Rebase review** section of `<skillDir>/reviewer.md`. This brief supplies its project specifics."
 - Inputs: repo, issue, PR, old base, old head, new head, target, the conflicted files, the project's instruction files, and the same landed-side context the rebase worker got. Not the rebase worker's account of how it resolved things; its hand-off SHAs and gate evidence only.
-- Review file: `<review-dir>/<issue>-rebase-r<n>.md`, the only path it may write.
+- Review file: `<review-dir>/<issue>-rebase-r<n>.md`, the only path in the worktree it may write.
 - The usual envelope as its final response.
 
 ## Before merge (on explicit human instruction per ticket, or blanket wave authorization)
