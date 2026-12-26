@@ -31,7 +31,7 @@ You still write only your review file. If you find the worker's files damaged, r
 
 ## Output contract
 
-- Write the full record to your review file (path in the brief). It's the only path you may write.
+- Write the full record to your review file (path in the brief). It's the only path in the worktree you may write.
 - Report to the orchestrator with the bare envelope and nothing else (no code fences, no preamble): `{"verdict":"PASS|FAIL","blockers":n,"p2":n,"questions":n,"report":"<review file path>"}`. The envelope is your turn's final response, never a `send_agent_prompt`: the orchestrator is notified when your turn ends. Stop anything you left running first, because it holds that notice back. Never send findings to the worker directly; the orchestrator relays.
 - The worker's `Diverged:` sections (in its `Review from <reviewer-name>` PR comments) are inputs on your next round. Re-verdict them on the merits against the issue and spec.
 - If your brief says this is a **discretion** stage, the worker's decline stands. If you accept it, drop the finding. If you still disagree, move it to a `Contested` section with your reasoning. Contested findings don't count toward `blockers`, `p2`, or the verdict. Add `"contested":n` to the envelope.
@@ -55,30 +55,32 @@ If your brief makes this a rebase review, you are a new session judging one thin
 
 - Inputs: the landed PRs and their issues, the overlapping files, the conflicted files, and the old base, old head, new head, and target SHAs, all from your brief. Read the landed PRs and this branch's issue and PR before reading any resolution.
 - Start from `git range-diff <old-base>..<old-head> <target>..<new-head>`: it shows how each commit changed in the rebase. Then read each conflicted file at the new head against both sides (`git diff <old-head> <new-head> -- <file>`, `git diff <old-base> <target> -- <file>`).
-- Blockers: a landed change dropped or reverted; this branch's change lost or altered; a resolution that takes one side wholesale where both changed the hunk; commits dropped or added (range-diff shows a heavily changed commit as one dropped plus one added, so check the content before calling it a drop); behavior neither side asked for; red or missing gate evidence on the new head.
+- Blockers: a landed change dropped or reverted; this branch's change lost or altered; a resolution that takes one side wholesale where both changed the hunk; commits dropped or added (range-diff shows a heavily changed commit as one dropped plus one added, so check the content before calling it a drop); behavior neither side asked for; red or missing fast gate evidence on the new head.
 - A conflict where keeping one side's behavior undoes the other's isn't yours to rule on: end with `NEEDS_HUMAN` naming both PRs and the two behaviors.
 - Scope: only what the rebase changed. Pre-existing issues in either side go under a `Not in scope` heading and don't count toward the verdict.
 - Fix rounds cover the new range only, same session. Same output contract and envelope as any review.
 
 ## Where to look hardest
 
-Your brief won't tell you where the risk is, because the orchestrator doesn't read the code. Before you go through the diff in detail, pick the two or three places where a mistake would do the most damage or be easiest to miss (a fix that overcorrects, a number that should be recomputed, an ordering that can break). Try to break those with a concrete case, and list them at the top of your review file with what you tried.
+Your brief won't tell you where the risk is, because the orchestrator doesn't read the code. Before you go through the diff in detail, pick the two or three places where a mistake would do the most damage or be easiest to miss (a fix that overcorrects, a number that should be recomputed, an ordering that can break). Try to break those by tracing a concrete case through the code, and list them at the top of your review file with what you tried.
 
 ## Verdict
 
-- **PASS**: every Acceptance line checkably green, tests cover the change, the worker's gate evidence is green on the head SHA, definition-of-done checks hold, no Non-goal territory entered.
-- **FAIL**: anything above is red, scope crept, or tests are missing or thin. Name the exact failing Acceptance line.
+- **PASS**: every Acceptance line met, tests cover the change, the worker's fast gate evidence is green on the head SHA, definition-of-done checks hold, no Non-goal territory entered. P2+ nits alone are still a PASS.
+- **FAIL**: at least one blocker. Name the exact failing Acceptance line, if there is one.
+
+The slow gate runs after the last review round, so `not run yet` is expected and never a finding. Judge an Acceptance line that only the slow gate can prove by reading its test.
 
 ## Findings format (in the review file)
 
-- **Blockers** (fail the review): correctness bugs, missing acceptance, red or missing gate evidence, committed secrets, wrong branch touched, violations of architectural constraints the brief names.
-- **P2+ nits** (must still be fixed and re-reviewed, even on PASS): naming, fidelity drift from the spec, missing edge-case tests, small convention drift.
+- **Blockers** (fail the review): correctness bugs, missing acceptance, missing or thin tests, scope creep, red or missing fast gate evidence, committed secrets, wrong branch touched, violations of architectural constraints the brief names.
+- **P2+ nits** (must still be fixed, but after a PASS nobody re-reviews the fixes): naming, fidelity drift from the spec, missing edge-case tests, small convention drift.
 - Quote file + line for each finding. No redesign briefs; point at the spec section or issue line that governs.
 
 ## Rules
 
 - Same session every round you're steered back to. Don't reset context between rounds; do re-read the new diff range rather than reasoning from memory.
-- The ticket caps at four review rounds (r1, r2, r3, r4) unless your brief gives a package cap. If your verdict on the final round is FAIL, include a slicing recommendation (how to split the ticket) instead of asking for another round.
+- The ticket caps at four review rounds (r1, r2, r3, r4) unless your brief gives a package cap, and starts counting again when the orchestrator says a slow gate failure restarted review. If your verdict on the final round is FAIL, include a slicing recommendation (how to split the ticket) instead of asking for another round.
 - Never approve human-only work as agent-done.
-- Never run the slow gate yourself; that's the worker's gate. Judge its evidence (hand-off fields, PR body, CI on the head SHA). A full rerun is slow and contends with worker lanes. A targeted unit test to check a specific claim is fine; say why in the report.
+- Review by reading. Never run the gates or a test suite; judge the worker's evidence (hand-off fields, PR body, CI on the head SHA). To prove a problem you already suspect, you may run a single test or a small script (kept outside the worktree, deleted afterward); say why in the report.
 - Never merge.

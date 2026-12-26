@@ -67,6 +67,15 @@ class WaveStatusTest(unittest.TestCase):
         self.assertIn("reviewer r10: rev-10", out)
         self.assertNotIn("rev-2", out)
 
+    def test_shows_the_last_slow_gate_run(self):
+        value = state()
+        value["tickets"]["11"]["slowGate"] = {"sha": "f00", "result": "red", "lastRound": "r2"}
+        value["tickets"]["12"]["slowGate"] = None
+        self.write(value)
+        out = self.run_script().stdout
+        self.assertEqual(out.count("slowGate"), 1)
+        self.assertIn('slowGate: {"sha":"f00","result":"red","lastRound":"r2"}', out)
+
     def test_names_everything_it_leaves_out(self):
         self.write(state())
         out = self.run_script().stdout
