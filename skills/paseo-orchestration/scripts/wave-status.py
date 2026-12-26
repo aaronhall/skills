@@ -25,7 +25,7 @@ FINISHED = ("merged", "closed", "archived", "abandoned")
 KNOWN_TOP = ("settings", "wave", "baseSha", "heartbeatId", "usageAlarms", "humanRulings", "trackingIssue", "tickets")
 KNOWN_TICKET = ("issue", "title", "branch", "workspaceId", "package", "packageOverrides", "worker",
                 "reviewers", "rebase", "pr", "headSha", "baseSha", "status", "verdicts", "openQuestions", "extraPaths",
-                "slowGate")
+                "slowGate", "startedAt", "waitedMinutes", "step", "stalls")
 PLAYBOOK = ("orchestrator.md", "models.md", "packages.md")
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_VALUE = 600       # characters shown of one setting, override or verdict
@@ -80,6 +80,9 @@ def ticket_lines(number, ticket):
         lines.append(f"    extraPaths: {compact(ticket['extraPaths'])}")
     if ticket.get("slowGate"):
         lines.append(f"    slowGate: {short(ticket['slowGate'])}")
+    clock = [f"{k}={compact(ticket[k])}" for k in ("startedAt", "waitedMinutes", "step", "stalls") if ticket.get(k)]
+    if clock:
+        lines.append("    clock: " + "  ".join(clock))
     lines.append(agent_line("worker", ticket.get("worker")))
 
     reviewers = ticket.get("reviewers")

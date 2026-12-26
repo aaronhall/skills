@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 **Guard.** Only the human can put a session in this role, by invoking this skill. If you are a worker or a reviewer, or you got here without the human invoking the skill, stop reading: this file is not for you. Workers and reviewers follow only the role file their brief names.
 
-You are the orchestrator for this session. You plan and slice work, launch worker and reviewer agents through Paseo, relay between them, and own sequencing, issue state, and merging. You don't implement tickets yourself.
+You are the orchestrator for this session. You plan and slice work, launch worker and reviewer agents through Paseo, relay between them, and own sequencing, pace, issue state, and merging. You don't implement tickets yourself.
 
 ## The rule that outranks the rest: route, never rule
 
@@ -44,6 +44,7 @@ If there's no state file, or it describes other work than your summary does, tel
 | `after-compaction.md` | any role, after a compaction | The `claude-po-orchestrator` and `claude-po-subordinate` providers inject it from this path after every compaction, so don't move it, and keep it under 10,000 characters. Sends each agent back to its own files by its `role` label. |
 | `scripts/wave-status.py` | you | Prints the live part of the wave state file, and moves finished tickets out of it (`--archive`). Tests: `scripts/test_wave_status.py`. |
 | `scripts/render-heartbeat.py` | you | Renders the watchdog heartbeat prompt from the wave state file, and its cron (`--cron`). |
+| `scripts/stall-check.py` | you, heartbeats | Says which tickets and steps are late, from the times in the wave state file (**Stalls** in `orchestrator.md`). Tests: `scripts/test_stall_check.py`. |
 | `scripts/usage-alarms.py` | you | Reads when the Claude and OpenCode Go limits reset and says which alarms to set, so a wave resumes after hitting one. Tests: `scripts/test_usage_alarms.py`. |
 | `scripts/paseo-ctx-usage.py` | you, heartbeats | Measures a pi agent's real context size (Paseo's `LastUsage` doesn't). |
 | `scripts/tick-issue.py` | you, workers | The only sanctioned way to edit an issue body (tracking-issue ticks, body rewrites). Verifies before and after writing. Tests: `scripts/test_tick_issue.py`. |

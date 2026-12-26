@@ -231,6 +231,19 @@ class Render(unittest.TestCase):
                 self.assertNotIn("Tracking-issue structure check", out)
                 self.assertNotIn("tick-issue.py", out)
 
+    def test_stall_check_runs_first_and_gates_all_quiet(self):
+        out = rh.render(state(), "wave.json")
+        self.assertIn(f"First run `python3 {os.path.join(HERE, 'stall-check.py')} --state {os.path.abspath('wave.json')}`", out)
+        self.assertLess(out.index("stall-check.py"), out.index("list_agents"))
+        self.assertIn(f"**Stalls** in {os.path.join(os.path.dirname(HERE), 'orchestrator.md')}", out)
+        self.assertIn("If the stall check printed NO STALLS, every live worker", out)
+
+    def test_paths_in_the_prompt_exist(self):
+        for path in (rh.STALL_SCRIPT, rh.PLAYBOOK):
+            self.assertTrue(os.path.isfile(path), path)
+        with open(rh.PLAYBOOK, encoding="utf-8") as fh:
+            self.assertIn("\n## Stalls\n", fh.read())
+
     def test_drift_and_no_action_footer_always_present(self):
         for st in (state(), state(settings={"repo": "o/r"}, trackingIssue={"issue": 1})):
             out = rh.render(st)
@@ -312,9 +325,10 @@ class Main(unittest.TestCase):
 
     def test_prints_rendered_prompt(self):
         st = state(tickets={"4": ticket(agent="w-4")})
-        code, out = self.run_main("--state", self.write_state(st))
+        path = self.write_state(st)
+        code, out = self.run_main("--state", path)
         self.assertEqual(code, 0)
-        self.assertEqual(out, rh.render(st) + "\n")
+        self.assertEqual(out, rh.render(st, path) + "\n")
 
     def test_state_defaults_to_pi_wave_state_json_in_cwd(self):
         self.write_state(state(wave="from-cwd"), rel=os.path.join(".pi", "wave-state.json"))
@@ -378,7 +392,7 @@ class Cli(unittest.TestCase):
             full = self.run_cli("--state", p)
             ids = self.run_cli("--state", p, "--ids")
         self.assertEqual(full.returncode, 0, full.stderr)
-        self.assertEqual(full.stdout, rh.render(st) + "\n")
+        self.assertEqual(full.stdout, rh.render(st, p) + "\n")
         self.assertEqual((ids.returncode, ids.stdout), (0, "w-8\n"))
 
     def test_missing_state_file_is_nonzero_with_message_on_stderr(self):
