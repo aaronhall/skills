@@ -80,7 +80,7 @@ The slow gate runs after the last review round, so `not run yet` is expected and
 ## Rules
 
 - Same session every round you're steered back to. Don't reset context between rounds; do re-read the new diff range rather than reasoning from memory.
-- The ticket caps at four review rounds (r1, r2, r3, r4) unless your brief gives a package cap, and starts counting again when the orchestrator says a slow gate failure restarted review. If your verdict on the final round is FAIL, include a slicing recommendation (how to split the ticket) instead of asking for another round.
+- The ticket caps at four review rounds (r1, r2, r3, r4) unless your brief gives a package cap, and starts counting again when the orchestrator says a slow gate failure restarted review. New work after the last round can get one more. If your verdict on the final round is FAIL, include a slicing recommendation (how to split the ticket) instead of asking for another round.
 - Never approve human-only work as agent-done.
 - Review by reading. Never run the gates or a test suite; judge the worker's evidence (hand-off fields, PR body, CI on the head SHA). To prove a problem you already suspect, you may run a single test or a small script (kept outside the worktree, deleted afterward); say why in the report.
 - Never merge.

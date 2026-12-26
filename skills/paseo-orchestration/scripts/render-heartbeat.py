@@ -21,6 +21,8 @@ import sys
 
 TICK_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tick-issue.py")
 CTX_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paseo-ctx-usage.py")
+STALL_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stall-check.py")
+PLAYBOOK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "orchestrator.md")
 
 DEFAULT_CTX_WARN = 250_000
 DEFAULT_MINUTES = 30
@@ -65,7 +67,7 @@ def cron(state):
     return "0 * * * *" if minutes == 60 else f"*/{minutes} * * * *"
 
 
-def render(state):
+def render(state, path=".pi/wave-state.json"):
     settings = state.get("settings") or {}
     ctx_warn = settings.get("contextWarnTokens") or DEFAULT_CTX_WARN
     agent_id = os.environ.get("PASEO_AGENT_ID") or "<your own agent ID>"
@@ -74,6 +76,10 @@ def render(state):
 
     lines = [
         f"Wave heartbeat: {wave} (base {base}). Report ACTIONABLES ONLY.",
+        "",
+        f"First run `python3 {STALL_SCRIPT} --state {os.path.abspath(path)}`. Every line it "
+        "prints except NO STALLS is an actionable, however busy the agents look: follow "
+        f"**Stalls** in {PLAYBOOK} now, in this turn.",
         "",
         "Call the Paseo `list_agents` tool ONCE for all agents, with "
         f"labels={{\"paseo.parent-agent-id\": \"{agent_id}\"}} and limit=100, and "
@@ -86,8 +92,8 @@ def render(state):
         "a stop), CONTEXT unavailable for a pi agent, or updatedAt more than "
         f"{STALL_MINUTES} minutes old (compare with `date -u`) while status is running (possible stall). Always "
         "include the CONTEXT line for each live worker in any report.",
-        "If every live worker is running with a recent updatedAt and nothing "
-        "needs attention, reply with exactly: ALL-QUIET",
+        "If the stall check printed NO STALLS, every live worker is running with a "
+        "recent updatedAt, and nothing needs attention, reply with exactly: ALL-QUIET",
         "",
         "Live workers:",
     ]
@@ -123,8 +129,8 @@ def render(state):
         "live here (state drift).",
         "",
         "Do NOT relay review findings, do NOT read review files, do NOT steer "
-        "workers, do NOT merge anything. This sweep only surfaces drift for the "
-        "orchestrator to act on.",
+        "workers (except as **Stalls** says), do NOT merge anything. The rest of this "
+        "sweep only surfaces drift for the orchestrator to act on.",
     ]
     return "\n".join(lines)
 
@@ -151,7 +157,7 @@ def main():
                     print(agent_id)
         return 0
 
-    print(render(state))
+    print(render(state, args.state))
     return 0
 
 

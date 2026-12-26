@@ -76,6 +76,17 @@ class WaveStatusTest(unittest.TestCase):
         self.assertEqual(out.count("slowGate"), 1)
         self.assertIn('slowGate: {"sha":"f00","result":"red","lastRound":"r2"}', out)
 
+    def test_shows_the_clock_only_where_there_is_one(self):
+        value = state()
+        value["tickets"]["11"].update(startedAt="2026-01-02T10:00:00Z", waitedMinutes=5,
+                                      step={"name": "r1", "at": "2026-01-02T11:00:00Z"}, stalls=["ticket 120m"])
+        value["tickets"]["12"].update(startedAt="", waitedMinutes=0, step=None, stalls=[])
+        self.write(value)
+        out = self.run_script().stdout
+        self.assertEqual(out.count("clock:"), 1)
+        self.assertIn('step={"name":"r1","at":"2026-01-02T11:00:00Z"}', out)
+        self.assertIn("ticket 120m", out)
+
     def test_names_everything_it_leaves_out(self):
         self.write(state())
         out = self.run_script().stdout
